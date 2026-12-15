@@ -2,6 +2,9 @@
 
 #[cfg(target_os = "macos")]
 pub mod macos;
+mod shot;
+
+pub use shot::{SHOT_WIDTH, Shot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HotKey {
@@ -75,4 +78,9 @@ pub trait Inspect {
     fn label_at(&self, x: f64, y: f64) -> Option<String>;
     fn focused_is_secure(&self) -> bool;
     fn window_title(&self, pid: i32) -> String;
+}
+
+pub trait Screen {
+    /// The main display, downscaled to `SHOT_WIDTH` pixels wide.
+    fn capture(&self) -> Result<Shot, String>;
 }
