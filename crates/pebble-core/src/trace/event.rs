@@ -1,0 +1,64 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InputKind {
+    Typed,
+    Voice,
+}
+
+/// One trace event. Serialized flat beside `ts`, `run`, `step` and `type`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    RunStarted,
+    InputReceived {
+        kind: InputKind,
+        text: String,
+    },
+    AudioLength {
+        ms: u64,
+    },
+    Transcript {
+        text: String,
+    },
+    ModelRequest {
+        model: String,
+        body: Value,
+    },
+    ModelReply {
+        text: String,
+        prompt_tokens: Option<u64>,
+        reply_tokens: Option<u64>,
+        ms: u64,
+    },
+    ParsedCommand {
+        line: String,
+        command: Value,
+    },
+    GateVerdict {
+        command: String,
+        verdict: String,
+        reason: String,
+    },
+    ExecutionResult {
+        command: String,
+        ok: bool,
+        error: Option<String>,
+    },
+    FrameSaved {
+        file: String,
+        bytes: u64,
+        quality: u8,
+    },
+    FrameSkipped {
+        reason: String,
+    },
+    LimitReached {
+        limit: String,
+    },
+    RunFinished {
+        outcome: String,
+    },
+}
