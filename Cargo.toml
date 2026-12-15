@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/pebble-core", "crates/pebble-platform", "src-tauri"]
+members = ["crates/pebble-core", "crates/pebble-platform", "crates/pebble-model", "src-tauri"]
 exclude = ["spikes"]
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
