@@ -1,0 +1,13 @@
+[package]
+name = "spike-panel"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api"] }
+tauri-nspanel = "2.1"
+objc2-app-kit = "0.3"
