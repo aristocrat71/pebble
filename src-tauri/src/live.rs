@@ -100,6 +100,9 @@ impl Hands for LiveHands {
                 self.follow_new_front();
                 Ok(())
             }
+            Command::PressElement { .. } | Command::TypeElement { .. } => {
+                Err("element commands need the element list".into())
+            }
             Command::Wait { .. } | Command::Done => Ok(()),
         }
     }
