@@ -3,16 +3,25 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
 
-  let state = $state("idle");
+  let current = $state("idle");
+  let question = $state("");
 
   onMount(() => {
-    invoke<string>("current_state").then((s) => (state = s));
-    const stop = listen<string>("state", (e) => (state = e.payload));
-    return () => stop.then((f) => f());
+    invoke<string>("current_state").then((s) => (current = s));
+    const stops = [
+      listen<string>("state", (e) => (current = e.payload)),
+      listen<string>("question", (e) => (question = e.payload)),
+    ];
+    return () => stops.forEach((s) => s.then((f) => f()));
   });
 </script>
 
-<div class="avatar {state}" title={state}>P</div>
+<div class="row">
+  <div class="avatar {current}" title={current}>P</div>
+  {#if current === "asking"}
+    <div class="question">{question} \ yes, Esc no</div>
+  {/if}
+</div>
 
 <style>
   :global(html, body) {
@@ -20,7 +29,20 @@
     background: transparent;
     overflow: hidden;
   }
+  .row {
+    display: flex;
+    gap: 4px;
+    align-items: flex-start;
+  }
+  .question {
+    max-width: 370px;
+    padding: 4px 6px;
+    border: 2px solid #000;
+    background: #fff;
+    font: 12px monospace;
+  }
   .avatar {
+    flex: none;
     width: 32px;
     height: 32px;
     border: 2px solid #000;
