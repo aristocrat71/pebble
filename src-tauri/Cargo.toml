@@ -25,3 +25,4 @@ serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 pebble-core = { path = "../crates/pebble-core" }
 pebble-platform = { path = "../crates/pebble-platform" }
+pebble-model = { path = "../crates/pebble-model" }

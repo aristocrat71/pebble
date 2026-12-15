@@ -1,4 +1,6 @@
+mod agent;
 mod bar;
+mod settings;
 mod setup;
 mod shell;
 mod windows;

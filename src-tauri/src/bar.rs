@@ -1,10 +1,10 @@
-use chrono::Utc;
-use pebble_core::trace::{Event, InputKind, Run, prune};
+use pebble_core::trace::InputKind;
 use pebble_platform::FrontApp;
 use pebble_platform::macos::MacFrontApp;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_nspanel::ManagerExt;
 
+use crate::agent;
 use crate::shell::Shell;
 
 pub fn open(app: &AppHandle) {
@@ -29,9 +29,7 @@ pub fn submit_text(app: AppHandle, shell: tauri::State<Shell>, text: Option<Stri
     }
     restore_focus(&shell);
     if let Some(text) = text {
-        if let Err(e) = record_typed(&shell, text) {
-            shell.error(&format!("trace failed: {e}"));
-        }
+        tauri::async_runtime::spawn(agent::run(app.clone(), InputKind::Typed, text));
     }
 }
 
@@ -43,17 +41,4 @@ fn restore_focus(shell: &Shell) {
     if MacFrontApp.front().as_ref() != Some(&owner) && !MacFrontApp.activate(&owner) {
         shell.error(&format!("could not return focus to {}", owner.name));
     }
-}
-
-/// Until the agent exists (step 3 onward), a typed run is only the input itself.
-fn record_typed(shell: &Shell, text: String) -> std::io::Result<()> {
-    let mut run = Run::start(&shell.runs, &shell.limits, Utc::now())?;
-    run.log(Event::InputReceived {
-        kind: InputKind::Typed,
-        text,
-    })?;
-    let dir = run.finish("no_agent_yet")?;
-    shell.info(&format!("typed run written to {}", dir.display()));
-    prune(&shell.runs, &shell.limits, Utc::now())?;
-    Ok(())
 }
