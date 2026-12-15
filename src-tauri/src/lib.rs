@@ -1,3 +1,4 @@
+mod bar;
 mod shell;
 mod windows;
 
@@ -20,7 +21,7 @@ fn on_key(app: &AppHandle, key: HotKey) {
     match key {
         // The avatar changes first, before any other work for the key starts.
         HotKey::ToggleListening => shell.set_state(app, shell.state().on_listen_key()),
-        HotKey::OpenTextBar => shell.info("text bar key pressed"),
+        HotKey::OpenTextBar => bar::open(app),
     }
 }
 
@@ -33,15 +34,16 @@ fn start_keys(app: &AppHandle) {
 }
 
 fn make_tray(app: &App) -> tauri::Result<()> {
+    let bar = MenuItem::with_id(app, "bar", "Open text bar", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Pebble", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&quit])?;
+    let menu = Menu::with_items(app, &[&bar, &quit])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().expect("app icon").clone())
         .menu(&menu)
-        .on_menu_event(|app, event| {
-            if event.id() == "quit" {
-                app.exit(0);
-            }
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "bar" => bar::open(app),
+            "quit" => app.exit(0),
+            _ => {}
         })
         .build(app)?;
     Ok(())
@@ -68,7 +70,7 @@ pub fn run() {
         // Tauri activates the app at launch by default, which steals the front.
         .activate_ignoring_other_apps(false)
         .plugin(tauri_nspanel::init())
-        .invoke_handler(tauri::generate_handler![current_state])
+        .invoke_handler(tauri::generate_handler![current_state, bar::submit_text])
         .setup(setup)
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

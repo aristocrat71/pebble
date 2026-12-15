@@ -3,6 +3,7 @@ use std::sync::Mutex;
 
 use pebble_core::State;
 use pebble_core::trace::{AppLog, Limits};
+use pebble_platform::AppRef;
 use tauri::{AppHandle, Emitter};
 
 /// App-wide values that commands and key handlers share.
@@ -11,6 +12,8 @@ pub struct Shell {
     pub log: AppLog,
     pub runs: PathBuf,
     pub limits: Limits,
+    /// The app that was in front when the text bar opened.
+    pub bar_owner: Mutex<Option<AppRef>>,
 }
 
 impl Shell {
@@ -22,6 +25,7 @@ impl Shell {
             log: AppLog::new(&logs.join("pebble.log"), &limits),
             runs: logs.join("runs"),
             limits,
+            bar_owner: Mutex::new(None),
         }
     }
 
