@@ -11,7 +11,9 @@ pub struct StopKey {
 impl StopKey {
     /// Records one Esc press. True when it is the second press within the window.
     pub fn press(&mut self, now: Instant) -> bool {
-        let hit = self.last.is_some_and(|t| now.saturating_duration_since(t) <= WINDOW);
+        let hit = self
+            .last
+            .is_some_and(|t| now.saturating_duration_since(t) <= WINDOW);
         self.last = if hit { None } else { Some(now) };
         hit
     }

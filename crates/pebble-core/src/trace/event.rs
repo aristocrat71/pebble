@@ -56,6 +56,9 @@ pub enum Event {
         verdict: String,
         reason: String,
     },
+    LiveRefused {
+        reason: String,
+    },
     Paused {
         reason: String,
     },
