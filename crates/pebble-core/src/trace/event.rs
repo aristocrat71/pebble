@@ -40,6 +40,17 @@ pub enum Event {
         line: String,
         command: Value,
     },
+    ParseError {
+        line: String,
+        reason: String,
+    },
+    BatchCut {
+        dropped: usize,
+    },
+    DryRun {
+        command: String,
+        would: String,
+    },
     GateVerdict {
         command: String,
         verdict: String,

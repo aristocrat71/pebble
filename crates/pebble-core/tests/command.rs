@@ -153,3 +153,25 @@ fn type_text_has_a_length_limit() {
     assert!(parse_line(&ok).unwrap().is_ok());
     assert!(parse_line(&long).unwrap().is_err());
 }
+
+#[test]
+fn dry_run_describes_each_command() {
+    use pebble_core::command::describe;
+    assert_eq!(
+        describe(&one("open url youtube.com")),
+        "open https://youtube.com/ in the default browser"
+    );
+    assert_eq!(describe(&one("press cmd+t")), "press cmd+t");
+    assert_eq!(describe(&one("scroll up 3")), "scroll up 3 lines");
+}
+
+#[test]
+fn prompt_example_parses() {
+    let example = pebble_core::command::SYSTEM_PROMPT
+        .split("Example reply:\n")
+        .nth(1)
+        .unwrap();
+    let parsed = parse(example);
+    assert_eq!(parsed.commands.len(), 2);
+    assert!(parsed.errors.is_empty());
+}
