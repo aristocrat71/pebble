@@ -1,0 +1,81 @@
+use std::time::Duration;
+
+use pebble_model::{Message, ModelClient, ModelConfig, ModelError, parse_reply};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+const REPLY: &str = r#"{"choices":[{"message":{"role":"assistant","content":"Hi"}}],
+    "usage":{"prompt_tokens":12,"completion_tokens":3}}"#;
+
+/// A one-shot local server that waits `delay`, then answers with `body`.
+async fn fake_server(body: &'static str, delay: Duration) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (mut sock, _) = listener.accept().await.unwrap();
+        let mut buf = vec![0; 64 * 1024];
+        let _ = sock.read(&mut buf).await;
+        tokio::time::sleep(delay).await;
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = sock.write_all(resp.as_bytes()).await;
+    });
+    format!("http://{addr}/v1")
+}
+
+fn config(base_url: String, timeout_secs: u64) -> ModelConfig {
+    ModelConfig {
+        base_url,
+        timeout_secs,
+        ..ModelConfig::default()
+    }
+}
+
+#[tokio::test]
+async fn chat_returns_text_tokens_and_time() {
+    let url = fake_server(REPLY, Duration::ZERO).await;
+    let client = ModelClient::new(&config(url, 5)).unwrap();
+    let reply = client
+        .chat(&client.body(&[Message::new("user", "hello")]))
+        .await
+        .unwrap();
+    assert_eq!(reply.text, "Hi");
+    assert_eq!(
+        (reply.prompt_tokens, reply.reply_tokens),
+        (Some(12), Some(3))
+    );
+}
+
+#[tokio::test]
+async fn slow_server_times_out() {
+    let url = fake_server(REPLY, Duration::from_secs(3)).await;
+    let client = ModelClient::new(&config(url, 1)).unwrap();
+    let err = client.chat(&client.body(&[])).await.unwrap_err();
+    assert_eq!(err, ModelError::Timeout);
+}
+
+#[tokio::test]
+async fn stopped_server_is_reported_as_down() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    drop(listener);
+    let client = ModelClient::new(&config(url, 5)).unwrap();
+    let err = client.chat(&client.body(&[])).await.unwrap_err();
+    assert!(matches!(err, ModelError::ServerDown(_)), "{err:?}");
+}
+
+#[test]
+fn remote_server_is_refused() {
+    let err = ModelClient::new(&config("http://example.com/v1".into(), 5))
+        .err()
+        .unwrap();
+    assert!(matches!(err, ModelError::NotLocal(_)));
+}
+
+#[test]
+fn reply_without_content_is_bad() {
+    let err = parse_reply(r#"{"choices":[]}"#, Duration::ZERO).unwrap_err();
+    assert!(matches!(err, ModelError::BadReply(_)));
+}

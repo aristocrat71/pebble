@@ -1,8 +1,10 @@
 //! Client for a local model server that speaks the chat-completions request format.
 //! It refuses any server that is not on this machine.
 
+mod client;
 mod config;
 
+pub use client::{Message, ModelClient, Reply, parse_reply};
 pub use config::{ModelConfig, check_local};
 
 #[derive(Debug, Clone, PartialEq)]
