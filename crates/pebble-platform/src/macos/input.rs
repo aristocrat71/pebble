@@ -1,0 +1,135 @@
+use std::process::Command;
+use std::thread::sleep;
+use std::time::Duration;
+
+use objc2_core_foundation::{CFRetained, CGPoint};
+use objc2_core_graphics::{
+    CGDisplayBounds, CGEvent, CGEventField, CGEventFlags, CGEventTapLocation, CGEventType,
+    CGMainDisplayID, CGMouseButton, CGScrollEventUnit,
+};
+
+use super::keycodes::{keycode, modifier};
+use crate::Input;
+
+/// Written into every event Pebble posts, so the key tap can tell them from the user's.
+pub const PEBBLE_MARK: i64 = 0x7065_6262;
+
+pub struct MacInput;
+
+fn post(event: Option<CFRetained<CGEvent>>) -> Result<(), String> {
+    let event = event.ok_or("could not create the event")?;
+    CGEvent::set_integer_value_field(Some(&event), CGEventField::EventSourceUserData, PEBBLE_MARK);
+    CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+    Ok(())
+}
+
+fn mouse(kind: CGEventType, at: CGPoint) -> Result<(), String> {
+    let event = CGEvent::new_mouse_event(None, kind, at, CGMouseButton::Left);
+    if let Some(e) = &event {
+        CGEvent::set_integer_value_field(Some(e), CGEventField::MouseEventClickState, 1);
+    }
+    post(event)
+}
+
+fn key(code: u16, down: bool, flags: CGEventFlags) -> Result<(), String> {
+    let event = CGEvent::new_keyboard_event(None, code, down);
+    if let Some(e) = &event {
+        CGEvent::set_flags(Some(e), flags);
+    }
+    post(event)
+}
+
+fn open(args: &[&str]) -> Result<(), String> {
+    let status = Command::new("/usr/bin/open")
+        .args(args)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("open {args:?} failed: {status}"))
+    }
+}
+
+impl Input for MacInput {
+    fn click(&self, x: f64, y: f64) -> Result<(), String> {
+        let at = CGPoint::new(x, y);
+        mouse(CGEventType::MouseMoved, at)?;
+        sleep(Duration::from_millis(30));
+        mouse(CGEventType::LeftMouseDown, at)?;
+        sleep(Duration::from_millis(30));
+        mouse(CGEventType::LeftMouseUp, at)
+    }
+
+    fn type_text(&self, text: &str) -> Result<(), String> {
+        let units: Vec<u16> = text.encode_utf16().collect();
+        // Apps drop long unicode strings in one event, so send small chunks.
+        for chunk in units.chunks(16) {
+            for down in [true, false] {
+                let event = CGEvent::new_keyboard_event(None, 0, down);
+                if let Some(e) = &event {
+                    unsafe {
+                        CGEvent::keyboard_set_unicode_string(
+                            Some(e),
+                            chunk.len() as _,
+                            chunk.as_ptr(),
+                        )
+                    };
+                }
+                post(event)?;
+            }
+            sleep(Duration::from_millis(10));
+        }
+        Ok(())
+    }
+
+    fn press(&self, keys: &[String]) -> Result<(), String> {
+        let (main, mods) = keys.split_last().ok_or("no key")?;
+        let mut flags = CGEventFlags::empty();
+        for m in mods {
+            flags |= modifier(m)
+                .ok_or_else(|| format!("unknown modifier {m}"))?
+                .0;
+        }
+        let code = keycode(main).ok_or_else(|| format!("no key code for {main}"))?;
+        key(code, true, flags)?;
+        sleep(Duration::from_millis(20));
+        key(code, false, flags)
+    }
+
+    fn scroll(&self, dx: i32, dy: i32) -> Result<(), String> {
+        post(CGEvent::new_scroll_wheel_event2(
+            None,
+            CGScrollEventUnit::Line,
+            2,
+            dy,
+            dx,
+            0,
+        ))
+    }
+
+    fn open_app(&self, name: &str) -> Result<(), String> {
+        open(&["-a", name])
+    }
+
+    fn open_url(&self, url: &str) -> Result<(), String> {
+        open(&[url])
+    }
+
+    fn release_all(&self) {
+        for name in ["cmd", "shift", "option", "ctrl", "fn"] {
+            let _ = key(
+                modifier(name).expect("known modifier").1,
+                false,
+                CGEventFlags::empty(),
+            );
+        }
+        let here = CGEvent::location(CGEvent::new(None).as_deref());
+        let _ = mouse(CGEventType::LeftMouseUp, here);
+    }
+
+    fn screen_size(&self) -> (f64, f64) {
+        let bounds = CGDisplayBounds(CGMainDisplayID());
+        (bounds.size.width, bounds.size.height)
+    }
+}

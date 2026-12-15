@@ -50,3 +50,17 @@ pub trait Permissions {
     fn request(&self, p: Permission);
     fn open_settings(&self, p: Permission);
 }
+
+/// Sends input to the OS. Coordinates are screen points from the top-left corner.
+pub trait Input {
+    fn click(&self, x: f64, y: f64) -> Result<(), String>;
+    fn type_text(&self, text: &str) -> Result<(), String>;
+    /// Modifiers first, then one main key, as the command language writes them.
+    fn press(&self, keys: &[String]) -> Result<(), String>;
+    /// Positive `dy` scrolls up, positive `dx` scrolls left, both in lines.
+    fn scroll(&self, dx: i32, dy: i32) -> Result<(), String>;
+    fn open_app(&self, name: &str) -> Result<(), String>;
+    fn open_url(&self, url: &str) -> Result<(), String>;
+    fn release_all(&self);
+    fn screen_size(&self) -> (f64, f64);
+}
