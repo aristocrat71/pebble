@@ -2,9 +2,11 @@
 
 mod event;
 mod frames;
+mod prune;
 mod run;
 
 pub use event::{Event, InputKind};
+pub use prune::prune;
 pub use run::{MAX_TEXT, Run, read, run_id};
 
 const KB: u64 = 1024;
