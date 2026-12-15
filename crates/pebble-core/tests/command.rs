@@ -175,3 +175,25 @@ fn prompt_example_parses() {
     assert_eq!(parsed.commands.len(), 2);
     assert!(parsed.errors.is_empty());
 }
+
+#[test]
+fn element_commands_parse() {
+    assert_eq!(one("press #12"), Command::PressElement { n: 12 });
+    assert_eq!(
+        one(r#"type #3 "cats""#),
+        Command::TypeElement {
+            n: 3,
+            text: "cats".into()
+        }
+    );
+    for line in [
+        "press #0",
+        "press #x",
+        "press #1000",
+        "type #3 cats",
+        r#"type 3 "cats""#,
+        "type #3",
+    ] {
+        bad(line);
+    }
+}

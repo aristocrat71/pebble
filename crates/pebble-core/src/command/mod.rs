@@ -21,6 +21,7 @@ const MAX_TYPE: usize = 2000;
 const MAX_WAIT_MS: u32 = 10_000;
 const MAX_SCROLL: u32 = 50;
 const MAX_COORD: u32 = 10_000;
+const MAX_ELEMENT: u32 = 999;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -45,6 +46,15 @@ pub enum Command {
     /// Modifiers first, then one main key, for example `["cmd", "shift", "t"]`.
     Press {
         keys: Vec<String>,
+    },
+    /// Presses element `n` of the numbered element list.
+    PressElement {
+        n: u32,
+    },
+    /// Focuses element `n` of the numbered element list and types into it.
+    TypeElement {
+        n: u32,
+        text: String,
     },
     Scroll {
         direction: Direction,
@@ -97,7 +107,9 @@ pub fn parse_line(line: &str) -> Option<Result<Command, String>> {
     }
     Some(match word.as_str() {
         "click" => click(rest),
+        "type" if rest.starts_with('#') => type_element(rest),
         "type" => type_text(rest),
+        "press" if rest.starts_with('#') => element(rest).map(|n| Command::PressElement { n }),
         "press" => keys::parse_keys(rest).map(|keys| Command::Press { keys }),
         "scroll" => scroll(rest),
         "open" => open(rest),
@@ -157,12 +169,35 @@ fn click(rest: &str) -> Result<Command, String> {
 }
 
 fn type_text(rest: &str) -> Result<Command, String> {
+    quoted(rest).map(|text| Command::Type { text })
+}
+
+fn quoted(rest: &str) -> Result<String, String> {
     let text: String =
         serde_json::from_str(rest).map_err(|_| "type needs one quoted string".to_string())?;
     if text.is_empty() || text.chars().count() > MAX_TYPE {
         return Err(format!("type text must be 1 to {MAX_TYPE} characters"));
     }
-    Ok(Command::Type { text })
+    Ok(text)
+}
+
+/// `#N` for element N of the list. Elements are numbered from 1.
+fn element(word: &str) -> Result<u32, String> {
+    let n = word.strip_prefix('#').ok_or("an element is written #N")?;
+    let n = number(n, MAX_ELEMENT, "element")?;
+    if n == 0 {
+        Err("elements are numbered from 1".into())
+    } else {
+        Ok(n)
+    }
+}
+
+fn type_element(rest: &str) -> Result<Command, String> {
+    let (n, text) = split_word(rest);
+    Ok(Command::TypeElement {
+        n: element(n)?,
+        text: quoted(text)?,
+    })
 }
 
 fn scroll(rest: &str) -> Result<Command, String> {

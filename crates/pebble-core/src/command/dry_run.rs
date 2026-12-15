@@ -6,6 +6,11 @@ pub fn describe(cmd: &Command) -> String {
         Command::Click { x, y } => format!("click at screenshot pixel ({x}, {y})"),
         Command::Type { text } => format!("type {} characters: {text:?}", text.chars().count()),
         Command::Press { keys } => format!("press {}", keys.join("+")),
+        Command::PressElement { n } => format!("press element #{n}"),
+        Command::TypeElement { n, text } => format!(
+            "type {} characters into element #{n}: {text:?}",
+            text.chars().count()
+        ),
         Command::Scroll { direction, amount } => {
             let dir = match direction {
                 Direction::Up => "up",
