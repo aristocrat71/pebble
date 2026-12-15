@@ -1,5 +1,6 @@
 mod agent;
 mod bar;
+mod live;
 mod settings;
 mod setup;
 mod shell;
