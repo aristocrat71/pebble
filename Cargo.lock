@@ -2262,6 +2262,7 @@ dependencies = [
 name = "pebble-model"
 version = "0.1.0"
 dependencies = [
+ "pebble-core",
  "reqwest",
  "serde",
  "serde_json",
