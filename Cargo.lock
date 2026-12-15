@@ -2238,6 +2238,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "pebble-core",
+ "pebble-model",
  "pebble-platform",
  "serde",
  "serde_json",
