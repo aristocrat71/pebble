@@ -2384,6 +2384,7 @@ dependencies = [
  "pebble-core",
  "pebble-model",
  "pebble-platform",
+ "pebble-speech",
  "serde",
  "serde_json",
  "tauri",
