@@ -1,9 +1,11 @@
+mod ax;
 mod front;
 mod input;
 mod keycodes;
 mod keys;
 mod permissions;
 
+pub use ax::MacInspect;
 pub use front::MacFrontApp;
 pub use input::{MacInput, PEBBLE_MARK};
 pub use keys::MacKeys;

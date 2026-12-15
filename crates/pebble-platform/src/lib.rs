@@ -68,3 +68,11 @@ pub trait Input {
     fn release_all(&self);
     fn screen_size(&self) -> (f64, f64);
 }
+
+/// Reads what is on screen through accessibility, for the safety gate.
+pub trait Inspect {
+    /// Label of the element at a screen point, or of its nearest labelled parent.
+    fn label_at(&self, x: f64, y: f64) -> Option<String>;
+    fn focused_is_secure(&self) -> bool;
+    fn window_title(&self, pid: i32) -> String;
+}
