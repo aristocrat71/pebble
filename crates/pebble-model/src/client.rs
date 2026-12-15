@@ -1,5 +1,7 @@
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use reqwest::redirect::Policy;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -10,15 +12,45 @@ use crate::{ModelConfig, ModelError, check_local};
 #[derive(Debug, Clone, Serialize)]
 pub struct Message {
     pub role: String,
-    pub content: String,
+    /// A string, or a list of text and image parts.
+    pub content: Value,
 }
 
 impl Message {
     pub fn new(role: &str, content: &str) -> Self {
         Self {
             role: role.into(),
-            content: content.into(),
+            content: json!(content),
         }
+    }
+
+    /// Text with one JPEG image, as a base64 data URL.
+    pub fn with_image(role: &str, text: &str, jpeg: &[u8]) -> Self {
+        let url = format!("data:image/jpeg;base64,{}", BASE64.encode(jpeg));
+        let content = json!([
+            { "type": "text", "text": text },
+            { "type": "image_url", "image_url": { "url": url } },
+        ]);
+        Self {
+            role: role.into(),
+            content,
+        }
+    }
+}
+
+/// The body with every image data URL replaced by `name`, for the trace.
+pub fn without_images(body: &Value, name: &str) -> Value {
+    match body {
+        Value::String(s) if s.starts_with("data:image/") => json!(name),
+        Value::Array(items) => {
+            Value::Array(items.iter().map(|v| without_images(v, name)).collect())
+        }
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (k.clone(), without_images(v, name)))
+                .collect(),
+        ),
+        other => other.clone(),
     }
 }
 

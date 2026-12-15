@@ -79,3 +79,22 @@ fn reply_without_content_is_bad() {
     let err = parse_reply(r#"{"choices":[]}"#, Duration::ZERO).unwrap_err();
     assert!(matches!(err, ModelError::BadReply(_)));
 }
+
+#[test]
+fn images_go_as_data_urls_and_leave_the_trace_as_file_names() {
+    use pebble_model::without_images;
+    let msg = Message::new("user", "hi");
+    let img = Message::with_image("user", "what is this?", &[0xFF, 0xD8, 0xFF]);
+    let client = ModelClient::new(&ModelConfig::default()).unwrap();
+    let body = client.body(&[msg, img]);
+    let url = body["messages"][1]["content"][1]["image_url"]["url"]
+        .as_str()
+        .unwrap();
+    assert_eq!(url, "data:image/jpeg;base64,/9j/");
+    let traced = without_images(&body, "frames/step-001.jpg");
+    assert_eq!(
+        traced["messages"][1]["content"][1]["image_url"]["url"],
+        "frames/step-001.jpg"
+    );
+    assert_eq!(traced["messages"][0]["content"], "hi");
+}

@@ -4,7 +4,7 @@
 mod client;
 mod config;
 
-pub use client::{Message, ModelClient, Reply, parse_reply};
+pub use client::{Message, ModelClient, Reply, parse_reply, without_images};
 pub use config::{ModelConfig, check_local};
 
 #[derive(Debug, Clone, PartialEq)]
