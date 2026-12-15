@@ -25,3 +25,28 @@ pub trait FrontApp {
     fn front(&self) -> Option<AppRef>;
     fn activate(&self, app: &AppRef) -> bool;
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Permission {
+    InputMonitoring,
+    Accessibility,
+    ScreenRecording,
+    Microphone,
+}
+
+impl Permission {
+    pub const ALL: [Permission; 4] = [
+        Permission::InputMonitoring,
+        Permission::Accessibility,
+        Permission::ScreenRecording,
+        Permission::Microphone,
+    ];
+}
+
+pub trait Permissions {
+    fn granted(&self, p: Permission) -> bool;
+    /// Shows the system prompt, or adds Pebble to the list in System Settings.
+    fn request(&self, p: Permission);
+    fn open_settings(&self, p: Permission);
+}
