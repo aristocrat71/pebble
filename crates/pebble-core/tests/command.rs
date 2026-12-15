@@ -1,0 +1,155 @@
+use pebble_core::command::{Command, Direction, MAX_BATCH, parse, parse_line};
+
+fn one(line: &str) -> Command {
+    parse_line(line)
+        .expect("command word")
+        .expect("valid command")
+}
+
+fn bad(line: &str) -> String {
+    parse_line(line)
+        .expect("command word")
+        .expect_err("should fail")
+}
+
+#[test]
+fn every_command_parses() {
+    assert_eq!(one("click 640 300"), Command::Click { x: 640, y: 300 });
+    assert_eq!(
+        one(r#"type "hi \"you\"\nbye""#),
+        Command::Type {
+            text: "hi \"you\"\nbye".into()
+        }
+    );
+    assert_eq!(
+        one("press cmd+shift+T"),
+        Command::Press {
+            keys: vec!["cmd".into(), "shift".into(), "t".into()]
+        }
+    );
+    assert_eq!(
+        one("press Return"),
+        Command::Press {
+            keys: vec!["enter".into()]
+        }
+    );
+    assert_eq!(
+        one("scroll down 5"),
+        Command::Scroll {
+            direction: Direction::Down,
+            amount: 5
+        }
+    );
+    assert_eq!(
+        one("open app Safari"),
+        Command::OpenApp {
+            name: "Safari".into()
+        }
+    );
+    assert_eq!(
+        one(r#"open app "Visual Studio Code""#),
+        Command::OpenApp {
+            name: "Visual Studio Code".into()
+        }
+    );
+    assert_eq!(
+        one("open url https://www.youtube.com"),
+        Command::OpenUrl {
+            url: "https://www.youtube.com/".into()
+        }
+    );
+    assert_eq!(
+        one("open url youtube.com"),
+        Command::OpenUrl {
+            url: "https://youtube.com/".into()
+        }
+    );
+    assert_eq!(one("wait 500"), Command::Wait { ms: 500 });
+    assert_eq!(one("done"), Command::Done);
+    assert_eq!(one("Done."), Command::Done);
+}
+
+#[test]
+fn malformed_lines_are_reported() {
+    for line in [
+        "click 10",
+        "click -5 10",
+        "click 1.5 2",
+        "click 99999 1",
+        "type hello",
+        r#"type """#,
+        "press cmd+",
+        "press cmd+shift",
+        "press shift+cmd+shift+a",
+        "press t+cmd",
+        "press hyper+a",
+        "scroll sideways 3",
+        "scroll up 0",
+        "scroll up 500",
+        "open youtube",
+        "open url file:///etc/passwd",
+        "open url javascript:alert(1)",
+        "open url ftp://example.com",
+        "open app",
+        "wait soon",
+        "wait 60000",
+        "done with the task",
+    ] {
+        bad(line);
+    }
+}
+
+#[test]
+fn prose_and_list_marks_around_commands_are_ignored() {
+    let reply = "Sure! I will open YouTube for you.\n\n```\n- `open url youtube.com`\n2. wait 1000\n```\nThat should do it.\ndone";
+    let parsed = parse(reply);
+    let cmds: Vec<_> = parsed.commands.iter().map(|(_, c)| c.clone()).collect();
+    assert_eq!(
+        cmds,
+        [
+            Command::OpenUrl {
+                url: "https://youtube.com/".into()
+            },
+            Command::Wait { ms: 1000 },
+            Command::Done
+        ]
+    );
+    assert!(parsed.errors.is_empty());
+}
+
+#[test]
+fn a_bad_line_does_not_stop_the_good_ones() {
+    let parsed = parse("click 10\nclick 10 20\n");
+    assert_eq!(parsed.commands.len(), 1);
+    assert_eq!(parsed.errors[0].0, "click 10");
+}
+
+#[test]
+fn batch_stops_at_the_cap() {
+    let reply = "wait 1\n".repeat(MAX_BATCH + 3);
+    let parsed = parse(&reply);
+    assert_eq!(parsed.commands.len(), MAX_BATCH);
+    assert_eq!(parsed.dropped, 3);
+}
+
+#[test]
+fn very_long_input_does_not_panic() {
+    let long_line = format!("type \"{}\"", "a".repeat(100_000));
+    assert_eq!(bad(&long_line), "line too long");
+    let parsed = parse(&format!(
+        "{}\n{long_line}\n{}",
+        "x".repeat(1_000_000),
+        "é".repeat(50_000)
+    ));
+    assert!(parsed.commands.is_empty());
+    assert_eq!(parsed.errors.len(), 1);
+    assert!(parsed.errors[0].0.chars().count() <= 200);
+}
+
+#[test]
+fn type_text_has_a_length_limit() {
+    let ok = format!("type \"{}\"", "a".repeat(2000));
+    let long = format!("type \"{}\"", "a".repeat(2001));
+    assert!(parse_line(&ok).unwrap().is_ok());
+    assert!(parse_line(&long).unwrap().is_err());
+}
