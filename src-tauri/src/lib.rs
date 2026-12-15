@@ -1,5 +1,6 @@
 mod agent;
 mod bar;
+mod control;
 mod live;
 mod settings;
 mod setup;
@@ -7,6 +8,7 @@ mod shell;
 mod windows;
 
 use pebble_core::State;
+use pebble_core::runner::Answer;
 use pebble_core::trace::prune;
 use pebble_platform::macos::MacKeys;
 use pebble_platform::{GlobalKeys, HotKey};
@@ -24,9 +26,17 @@ fn on_key(app: &AppHandle, key: HotKey) {
     let shell = app.state::<Shell>();
     match key {
         // The avatar changes first, before any other work for the key starts.
+        HotKey::ToggleListening if shell.state() == State::Asking => {
+            shell.run.answer(Answer::Yes);
+        }
         HotKey::ToggleListening => shell.set_state(app, shell.state().on_listen_key()),
         HotKey::OpenTextBar => bar::open(app),
-        HotKey::Escape | HotKey::UserInput => {}
+        HotKey::Escape => {
+            if shell.run.escape() {
+                shell.info("stop key pressed");
+            }
+        }
+        HotKey::UserInput => shell.run.user_moved(),
     }
 }
 

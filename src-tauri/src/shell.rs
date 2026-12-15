@@ -1,10 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 
 use pebble_core::State;
 use pebble_core::trace::{AppLog, Limits};
 use pebble_platform::AppRef;
 
+use crate::control::RunFlags;
 use crate::settings::Settings;
 use tauri::{AppHandle, Emitter};
 
@@ -17,6 +19,9 @@ pub struct Shell {
     pub settings: Settings,
     /// The app that was in front when the text bar opened.
     pub bar_owner: Mutex<Option<AppRef>>,
+    pub run: RunFlags,
+    /// False if the key tap failed. Live mode then refuses to start: no stop key.
+    pub keys_ok: AtomicBool,
 }
 
 impl Shell {
@@ -36,6 +41,8 @@ impl Shell {
             limits,
             settings,
             bar_owner: Mutex::new(None),
+            run: RunFlags::default(),
+            keys_ok: AtomicBool::new(false),
         }
     }
 
