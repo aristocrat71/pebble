@@ -113,3 +113,43 @@ fn crashed_run_with_half_line_is_still_readable() {
     assert_eq!(lines.len(), 2);
     assert_eq!(lines[1]["text"], "hello");
 }
+
+#[test]
+fn big_frame_is_saved_at_lower_quality() {
+    let root = tempfile::tempdir().unwrap();
+    let mut run = Run::start(root.path(), &Limits::default(), t0()).unwrap();
+    run.next_step();
+    let mut tried = vec![];
+    let file = run
+        .save_frame(|q| {
+            tried.push(q);
+            vec![0; if q > 50 { 300 * 1024 } else { 150 * 1024 }]
+        })
+        .unwrap();
+    assert_eq!(file.as_deref(), Some("frames/step-001.jpg"));
+    assert_eq!(tried, [80, 65, 50]);
+    let lines = read(&run.dir().join("trace.jsonl")).unwrap();
+    assert_eq!(lines.last().unwrap()["quality"], 50);
+}
+
+#[test]
+fn frames_past_the_run_cap_are_skipped() {
+    let root = tempfile::tempdir().unwrap();
+    let limits = Limits {
+        run_bytes: 250 * 1024,
+        ..Limits::default()
+    };
+    let mut run = Run::start(root.path(), &limits, t0()).unwrap();
+    assert!(run.save_frame(|_| vec![0; 150 * 1024]).unwrap().is_some());
+    run.next_step();
+    assert!(run.save_frame(|_| vec![0; 150 * 1024]).unwrap().is_none());
+    let dir = run.finish("done").unwrap();
+
+    let lines = read(&dir.join("trace.jsonl")).unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l["type"] == "frame_skipped" && l["reason"] == "run_bytes")
+    );
+    assert!(!dir.join("frames/step-001.jpg").exists());
+}

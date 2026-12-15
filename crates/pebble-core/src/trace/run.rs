@@ -15,7 +15,8 @@ pub struct Run {
     dir: PathBuf,
     trace: File,
     step: u32,
-    bytes: u64,
+    pub(super) bytes: u64,
+    pub(super) frame_bytes: u64,
     run_bytes: u64,
     capped: bool,
 }
@@ -48,6 +49,7 @@ impl Run {
                         trace,
                         step: 0,
                         bytes: 0,
+                        frame_bytes: limits.frame_bytes,
                         run_bytes: limits.run_bytes,
                         capped: false,
                     };
@@ -94,7 +96,7 @@ impl Run {
     pub fn log(&mut self, event: Event) -> io::Result<()> {
         let small = matches!(
             event,
-            Event::LimitReached { .. } | Event::RunFinished { .. }
+            Event::LimitReached { .. } | Event::FrameSkipped { .. } | Event::RunFinished { .. }
         );
         let line = self.line(event);
         if !small && !self.has_room(line.len() as u64) {

@@ -1,6 +1,7 @@
 //! Per-run agent traces under one root folder, with size limits.
 
 mod event;
+mod frames;
 mod run;
 
 pub use event::{Event, InputKind};
