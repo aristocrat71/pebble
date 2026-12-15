@@ -5,6 +5,7 @@ mod live;
 mod settings;
 mod setup;
 mod shell;
+mod voice;
 mod windows;
 
 use pebble_core::State;
@@ -29,7 +30,16 @@ fn on_key(app: &AppHandle, key: HotKey) {
         HotKey::ToggleListening if shell.state() == State::Asking => {
             shell.run.answer(Answer::Yes);
         }
-        HotKey::ToggleListening => shell.set_state(app, shell.state().on_listen_key()),
+        HotKey::ToggleListening => {
+            let before = shell.state();
+            let after = before.on_listen_key();
+            shell.set_state(app, after);
+            match (before, after) {
+                (_, State::Listening) => voice::start(app),
+                (State::Listening, _) => voice::finish(app),
+                _ => {}
+            }
+        }
         HotKey::OpenTextBar => bar::open(app),
         HotKey::Escape => {
             if shell.run.escape() {
@@ -72,11 +82,13 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     if let Err(e) = prune(&shell.runs, &shell.limits, chrono::Utc::now()) {
         shell.error(&format!("prune failed: {e}"));
     }
+    app.manage(voice::Voice::new(&shell.settings.speech_model));
     app.manage(shell);
     make_tray(app)?;
     windows::make_panels(app)?;
     windows::follow_cursor(app.handle().clone());
     start_keys(app.handle());
+    voice::warm(app.handle());
     setup::show_if_needed(app.handle());
     Ok(())
 }

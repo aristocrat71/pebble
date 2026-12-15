@@ -12,11 +12,18 @@ use crate::control::AppControl;
 use crate::live::LiveHands;
 use crate::shell::Shell;
 
+/// A request, typed or spoken. A spoken one also carries the length of its audio.
+pub struct Input {
+    pub kind: InputKind,
+    pub text: String,
+    pub audio_ms: Option<u64>,
+}
+
 /// Ask the model for one batch of commands, then run it live or in dry run.
-pub async fn run(app: AppHandle, kind: InputKind, text: String) {
+pub async fn run(app: AppHandle, input: Input) {
     let shell = app.state::<Shell>();
     shell.set_state(&app, State::Working);
-    if let Err(e) = traced(&app, &shell, kind, text).await {
+    if let Err(e) = traced(&app, &shell, input).await {
         shell.error(&format!("trace failed: {e}"));
     }
     shell.set_state(&app, State::Done);
@@ -25,18 +32,18 @@ pub async fn run(app: AppHandle, kind: InputKind, text: String) {
     }
 }
 
-async fn traced(
-    app: &AppHandle,
-    shell: &Shell,
-    kind: InputKind,
-    text: String,
-) -> std::io::Result<()> {
+async fn traced(app: &AppHandle, shell: &Shell, input: Input) -> std::io::Result<()> {
     let target = MacFrontApp.front();
+    let text = input.text;
     let mut run = Run::start(&shell.runs, &shell.limits, Utc::now())?;
     run.log(Event::InputReceived {
-        kind,
+        kind: input.kind,
         text: text.clone(),
     })?;
+    if let Some(ms) = input.audio_ms {
+        run.log(Event::AudioLength { ms })?;
+        run.log(Event::Transcript { text: text.clone() })?;
+    }
     let client = match ModelClient::new(&shell.settings.model) {
         Ok(c) => c,
         Err(e) => return finish_with_error(run, shell, e.to_string()),

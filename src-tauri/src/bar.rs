@@ -29,7 +29,12 @@ pub fn submit_text(app: AppHandle, shell: tauri::State<Shell>, text: Option<Stri
     }
     restore_focus(&shell);
     if let Some(text) = text {
-        tauri::async_runtime::spawn(agent::run(app.clone(), InputKind::Typed, text));
+        let input = agent::Input {
+            kind: InputKind::Typed,
+            text,
+            audio_ms: None,
+        };
+        tauri::async_runtime::spawn(agent::run(app.clone(), input));
     }
 }
 
