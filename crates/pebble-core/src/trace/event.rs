@@ -56,6 +56,13 @@ pub enum Event {
         verdict: String,
         reason: String,
     },
+    Paused {
+        reason: String,
+    },
+    UserAnswer {
+        question: String,
+        answer: String,
+    },
     ExecutionResult {
         command: String,
         ok: bool,

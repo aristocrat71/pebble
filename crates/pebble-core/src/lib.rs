@@ -2,7 +2,9 @@
 
 pub mod command;
 pub mod gate;
+pub mod runner;
 pub mod state;
+pub mod stop;
 pub mod trace;
 
 pub use state::State;
