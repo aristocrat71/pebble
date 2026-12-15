@@ -53,9 +53,9 @@ impl Permission {
 
 pub trait Permissions {
     fn granted(&self, p: Permission) -> bool;
-    /// Shows the system prompt, or adds Pebble to the list in System Settings.
-    fn request(&self, p: Permission);
-    fn open_settings(&self, p: Permission);
+    /// Does what lets the user allow `p`: the system prompt, or the matching
+    /// System Settings pane with Pebble already in its list.
+    fn grant(&self, p: Permission);
 }
 
 /// Sends input to the OS. Coordinates are screen points from the top-left corner.

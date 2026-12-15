@@ -23,13 +23,16 @@ pub fn permissions() -> Vec<Row> {
 }
 
 #[tauri::command]
-pub fn request_permission(permission: Permission) {
-    MacPermissions.request(permission);
+pub fn grant_permission(permission: Permission) {
+    MacPermissions.grant(permission);
 }
 
+/// The page calls this when every permission is allowed.
 #[tauri::command]
-pub fn open_permission_settings(permission: Permission) {
-    MacPermissions.open_settings(permission);
+pub fn close_setup(app: AppHandle) {
+    if let Some(window) = app.get_webview_window("setup") {
+        let _ = window.hide();
+    }
 }
 
 /// Shows the permission window if any permission is missing.

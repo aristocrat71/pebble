@@ -103,8 +103,8 @@ pub fn run() {
             current_state,
             bar::submit_text,
             setup::permissions,
-            setup::request_permission,
-            setup::open_permission_settings
+            setup::grant_permission,
+            setup::close_setup
         ])
         .setup(setup)
         .on_window_event(|window, event| {
