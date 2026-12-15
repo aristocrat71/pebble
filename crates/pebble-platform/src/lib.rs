@@ -84,3 +84,26 @@ pub trait Screen {
     /// The main display, downscaled to `SHOT_WIDTH` pixels wide.
     fn capture(&self) -> Result<Shot, String>;
 }
+
+/// One element of the numbered list. The frame is in screen points.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Element {
+    pub role: String,
+    pub label: String,
+    /// The text in a field. Never read from a password field.
+    pub value: Option<String>,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub secure: bool,
+}
+
+pub trait Elements {
+    /// The front window's buttons, links and fields, in screen order.
+    fn list(&self, pid: i32) -> Vec<Element>;
+    /// Finds `el` again and presses it. An error if it changed or is gone.
+    fn press(&self, pid: i32, el: &Element) -> Result<(), String>;
+    /// Finds `el` again and gives it keyboard focus.
+    fn focus(&self, pid: i32, el: &Element) -> Result<(), String>;
+}

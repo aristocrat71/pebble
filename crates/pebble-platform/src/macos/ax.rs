@@ -9,7 +9,7 @@ use crate::Inspect;
 /// so a password field's contents cannot leak.
 pub struct MacInspect;
 
-fn attr(el: &AXUIElement, name: &str) -> Option<CFRetained<CFType>> {
+pub(super) fn attr(el: &AXUIElement, name: &str) -> Option<CFRetained<CFType>> {
     let mut out: *const CFType = std::ptr::null();
     let err =
         unsafe { el.copy_attribute_value(&CFString::from_str(name), NonNull::from(&mut out)) };
@@ -19,16 +19,16 @@ fn attr(el: &AXUIElement, name: &str) -> Option<CFRetained<CFType>> {
     Some(unsafe { CFRetained::from_raw(NonNull::new_unchecked(out as *mut CFType)) })
 }
 
-fn text(el: &AXUIElement, name: &str) -> Option<String> {
+pub(super) fn text(el: &AXUIElement, name: &str) -> Option<String> {
     let s = attr(el, name)?.downcast_ref::<CFString>()?.to_string();
     (!s.is_empty()).then_some(s)
 }
 
-fn element(v: CFRetained<CFType>) -> Option<CFRetained<AXUIElement>> {
+pub(super) fn element(v: CFRetained<CFType>) -> Option<CFRetained<AXUIElement>> {
     v.downcast::<AXUIElement>().ok()
 }
 
-fn label(el: &AXUIElement) -> Option<String> {
+pub(super) fn label(el: &AXUIElement) -> Option<String> {
     text(el, "AXTitle")
         .or_else(|| text(el, "AXDescription"))
         .or_else(|| text(el, "AXHelp"))
