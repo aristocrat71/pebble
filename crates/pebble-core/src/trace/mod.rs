@@ -1,10 +1,12 @@
 //! Per-run agent traces under one root folder, with size limits.
 
+mod applog;
 mod event;
 mod frames;
 mod prune;
 mod run;
 
+pub use applog::AppLog;
 pub use event::{Event, InputKind};
 pub use prune::prune;
 pub use run::{MAX_TEXT, Run, read, run_id};
