@@ -33,6 +33,9 @@ pub enum Event {
         reply_tokens: Option<u64>,
         ms: u64,
     },
+    ModelError {
+        error: String,
+    },
     ParsedCommand {
         line: String,
         command: Value,
