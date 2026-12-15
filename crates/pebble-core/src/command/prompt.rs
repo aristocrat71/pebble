@@ -14,6 +14,7 @@ wait MS                 wait MS milliseconds, at most 10000
 done                    the request is complete
 
 Prefer press #N and type #N when the element is in the list.
+If the request is only a question about the screen, answer it in one short sentence, then write done.
 Use at most 10 commands. Write done on its own line when the request is complete.
 Example request: open Wikipedia
 Example reply:
