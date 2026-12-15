@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct Settings {
     pub model: ModelConfig,
+    /// Off by default: commands are only described. On: Pebble clicks and types for real.
+    pub live: bool,
 }
 
 impl Settings {
