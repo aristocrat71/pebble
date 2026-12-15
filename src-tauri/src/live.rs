@@ -4,18 +4,34 @@ use std::time::Duration;
 use pebble_core::command::{Command, Direction, to_screen};
 use pebble_core::gate::Context;
 use pebble_core::runner::Hands;
-use pebble_platform::macos::{MacFrontApp, MacInput, MacInspect};
-use pebble_platform::{AppRef, FrontApp, Input, Inspect};
+use pebble_platform::macos::{MacElements, MacFrontApp, MacInput, MacInspect};
+use pebble_platform::{AppRef, Element, Elements, FrontApp, Input, Inspect};
 
 /// Live executor: sends real input to the app the run is working in.
 pub struct LiveHands {
     /// The app the run acts on. Opening an app or a URL moves it to the new front app.
     target: Option<AppRef>,
+    /// The numbered list the model saw. `#N` is `elements[N - 1]`.
+    elements: Vec<Element>,
 }
 
 impl LiveHands {
-    pub fn new(target: Option<AppRef>) -> Self {
-        Self { target }
+    pub fn new(target: Option<AppRef>, elements: Vec<Element>) -> Self {
+        Self { target, elements }
+    }
+
+    fn element(&self, n: u32) -> Result<(i32, Element), String> {
+        let el = self
+            .elements
+            .get(n as usize - 1)
+            .ok_or(format!("there is no element #{n}"))?;
+        let pid = self.target.as_ref().ok_or("no target app")?.pid;
+        Ok((pid, el.clone()))
+    }
+
+    /// For elements that have no press action or refuse focus.
+    fn click_center(el: &Element) -> Result<(), String> {
+        MacInput.click(el.x + el.w / 2.0, el.y + el.h / 2.0)
     }
 
     /// Brings the target app to the front before Pebble acts on the screen.
@@ -44,6 +60,8 @@ fn acts_on_screen(cmd: &Command) -> bool {
             | Command::Type { .. }
             | Command::Press { .. }
             | Command::Scroll { .. }
+            | Command::PressElement { .. }
+            | Command::TypeElement { .. }
     )
 }
 
@@ -57,7 +75,14 @@ impl Hands for LiveHands {
             Command::Click { x, y } => Self::point(*x, *y)
                 .ok()
                 .and_then(|(sx, sy)| MacInspect.label_at(sx, sy)),
+            Command::PressElement { n } | Command::TypeElement { n, .. } => {
+                self.element(*n).ok().map(|(_, e)| e.label)
+            }
             _ => None,
+        };
+        let secure_element = match cmd {
+            Command::TypeElement { n, .. } => self.element(*n).is_ok_and(|(_, e)| e.secure),
+            _ => false,
         };
         Context {
             app: front.as_ref().map(|a| a.name.clone()).unwrap_or_default(),
@@ -66,7 +91,8 @@ impl Hands for LiveHands {
                 .map(|a| MacInspect.window_title(a.pid))
                 .unwrap_or_default(),
             label,
-            secure_field: matches!(cmd, Command::Type { .. }) && MacInspect.focused_is_secure(),
+            secure_field: secure_element
+                || (matches!(cmd, Command::Type { .. }) && MacInspect.focused_is_secure()),
         }
     }
 
@@ -100,8 +126,20 @@ impl Hands for LiveHands {
                 self.follow_new_front();
                 Ok(())
             }
-            Command::PressElement { .. } | Command::TypeElement { .. } => {
-                Err("element commands need the element list".into())
+            Command::PressElement { n } => {
+                let (pid, el) = self.element(*n)?;
+                match MacElements.press(pid, &el) {
+                    Err(e) if e.starts_with("AXPress failed") => Self::click_center(&el),
+                    other => other,
+                }
+            }
+            Command::TypeElement { n, text } => {
+                let (pid, el) = self.element(*n)?;
+                match MacElements.focus(pid, &el) {
+                    Err(e) if e.starts_with("could not focus") => Self::click_center(&el)?,
+                    other => other?,
+                }
+                MacInput.type_text(text)
             }
             Command::Wait { .. } | Command::Done => Ok(()),
         }

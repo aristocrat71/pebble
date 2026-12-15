@@ -3,13 +3,14 @@ use pebble_core::State;
 use pebble_core::command::{Command, Parsed, SYSTEM_PROMPT, describe, parse};
 use pebble_core::runner::{Outcome, run_batch};
 use pebble_core::trace::{Event, InputKind, Run, prune};
-use pebble_model::{Message, ModelClient};
-use pebble_platform::FrontApp;
+use pebble_model::{Message, ModelClient, without_images};
 use pebble_platform::macos::MacFrontApp;
+use pebble_platform::{Element, FrontApp};
 use tauri::{AppHandle, Manager};
 
 use crate::control::AppControl;
 use crate::live::LiveHands;
+use crate::screen;
 use crate::shell::Shell;
 
 /// A request, typed or spoken. A spoken one also carries the length of its audio.
@@ -49,13 +50,32 @@ async fn traced(app: &AppHandle, shell: &Shell, input: Input) -> std::io::Result
         Err(e) => return finish_with_error(run, shell, e.to_string()),
     };
     run.next_step();
-    let body = client.body(&[
-        Message::new("system", SYSTEM_PROMPT),
-        Message::new("user", &text),
-    ]);
+    let look_at = target.clone();
+    let (mut run, seen) = tauri::async_runtime::spawn_blocking(move || {
+        let seen = screen::look(&mut run, look_at.as_ref());
+        (run, seen)
+    })
+    .await
+    .expect("screen task");
+    let (user, frame, elements) = match seen {
+        Ok(s) => {
+            let prompt = format!("{text}\n\n{}", s.listing);
+            (
+                Message::with_image("user", &prompt, &s.jpeg),
+                s.frame,
+                s.elements,
+            )
+        }
+        Err(e) => {
+            shell.error(&format!("no screenshot: {e}"));
+            run.log(Event::FrameSkipped { reason: e })?;
+            (Message::new("user", &text), String::new(), Vec::new())
+        }
+    };
+    let body = client.body(&[Message::new("system", SYSTEM_PROMPT), user]);
     run.log(Event::ModelRequest {
         model: client.model().into(),
-        body: body.clone(),
+        body: without_images(&body, &frame),
     })?;
     let reply = match client.chat(&body).await {
         Ok(r) => r,
@@ -71,7 +91,7 @@ async fn traced(app: &AppHandle, shell: &Shell, input: Input) -> std::io::Result
     let parsed = parse(&reply.text);
     log_parsed(&mut run, &parsed)?;
     if !shell.settings.live {
-        dry_run(&mut run, shell, &parsed.commands)?;
+        dry_run(&mut run, shell, &parsed.commands, &elements)?;
         run.finish("dry_run")?;
         return Ok(());
     }
@@ -80,11 +100,11 @@ async fn traced(app: &AppHandle, shell: &Shell, input: Input) -> std::io::Result
         run.log(Event::LiveRefused {
             reason: "the stop key (Esc twice) is not available".into(),
         })?;
-        dry_run(&mut run, shell, &parsed.commands)?;
+        dry_run(&mut run, shell, &parsed.commands, &elements)?;
         run.finish("live_refused")?;
         return Ok(());
     }
-    let (run, outcome) = live(app.clone(), run, parsed.commands, target).await;
+    let (run, outcome) = live(app.clone(), run, parsed.commands, target, elements).await;
     shell.info(&format!("live run ended: {outcome:?}"));
     run.finish(&outcome_name(&outcome))?;
     Ok(())
@@ -95,12 +115,13 @@ async fn live(
     mut run: Run,
     cmds: Vec<(String, Command)>,
     target: Option<pebble_platform::AppRef>,
+    elements: Vec<Element>,
 ) -> (Run, Outcome) {
     let shell = app.state::<Shell>();
     shell.run.begin();
     let task_app = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let mut hands = LiveHands::new(target);
+        let mut hands = LiveHands::new(target, elements);
         let control = AppControl(task_app);
         let outcome = run_batch(&cmds, &mut hands, &control, &mut |e| {
             let _ = run.log(e);
@@ -144,9 +165,20 @@ fn log_parsed(run: &mut Run, parsed: &Parsed) -> std::io::Result<()> {
     Ok(())
 }
 
-fn dry_run(run: &mut Run, shell: &Shell, cmds: &[(String, Command)]) -> std::io::Result<()> {
+fn dry_run(
+    run: &mut Run,
+    shell: &Shell,
+    cmds: &[(String, Command)],
+    elements: &[Element],
+) -> std::io::Result<()> {
     for (line, cmd) in cmds {
-        let would = describe(cmd);
+        let mut would = describe(cmd);
+        if let Command::PressElement { n } | Command::TypeElement { n, .. } = cmd {
+            match elements.get(*n as usize - 1) {
+                Some(e) => would.push_str(&format!(" ({} {:?})", e.role, e.label)),
+                None => would.push_str(" (not in the list)"),
+            }
+        }
         println!("dry run: {would}");
         shell.info(&format!("dry run: {would}"));
         run.log(Event::DryRun {
