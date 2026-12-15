@@ -1,4 +1,5 @@
 mod bar;
+mod setup;
 mod shell;
 mod windows;
 
@@ -35,8 +36,9 @@ fn start_keys(app: &AppHandle) {
 
 fn make_tray(app: &App) -> tauri::Result<()> {
     let bar = MenuItem::with_id(app, "bar", "Open text bar", true, None::<&str>)?;
+    let perms = MenuItem::with_id(app, "setup", "Permissions…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Pebble", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&bar, &quit])?;
+    let menu = Menu::with_items(app, &[&bar, &perms, &quit])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().expect("app icon").clone())
         .menu(&menu)
@@ -61,6 +63,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     windows::make_panels(app)?;
     windows::follow_cursor(app.handle().clone());
     start_keys(app.handle());
+    setup::show_if_needed(app.handle());
     Ok(())
 }
 
@@ -70,8 +73,23 @@ pub fn run() {
         // Tauri activates the app at launch by default, which steals the front.
         .activate_ignoring_other_apps(false)
         .plugin(tauri_nspanel::init())
-        .invoke_handler(tauri::generate_handler![current_state, bar::submit_text])
+        .invoke_handler(tauri::generate_handler![
+            current_state,
+            bar::submit_text,
+            setup::permissions,
+            setup::request_permission,
+            setup::open_permission_settings
+        ])
         .setup(setup)
+        .on_window_event(|window, event| {
+            // Hide the permission window instead of closing it, so the tray can reopen it.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "setup" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
