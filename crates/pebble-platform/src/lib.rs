@@ -7,11 +7,15 @@ pub mod macos;
 pub enum HotKey {
     ToggleListening,
     OpenTextBar,
+    /// Esc reaches the front app too. Pebble only watches it.
+    Escape,
+    /// The user moved the mouse, clicked, scrolled or typed. Pebble's own events never count.
+    UserInput,
 }
 
 pub trait GlobalKeys {
     /// Starts catching Pebble's keys and calls `on_key` for each press.
-    /// The keys never reach the front app.
+    /// The `\` keys never reach the front app.
     fn start(&self, on_key: Box<dyn Fn(HotKey) + Send + Sync>) -> Result<(), String>;
 }
 

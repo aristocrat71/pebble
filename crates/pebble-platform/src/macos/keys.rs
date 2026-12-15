@@ -10,10 +10,12 @@ use objc2_core_graphics::{
     CGEventTapPlacement, CGEventTapProxy, CGEventType,
 };
 
+use super::PEBBLE_MARK;
 use crate::{GlobalKeys, HotKey};
 
 // kVK_ANSI_Backslash. Other keyboard layouts can put the key elsewhere.
 const BACKSLASH: i64 = 42;
+const ESCAPE: i64 = 53;
 
 type Handler = Box<dyn Fn(HotKey) + Send + Sync>;
 static HANDLER: OnceLock<Handler> = OnceLock::new();
@@ -36,7 +38,16 @@ impl GlobalKeys for MacKeys {
 }
 
 fn run_tap(ready: mpsc::Sender<Result<(), String>>) {
-    let mask = (1u64 << CGEventType::KeyDown.0) | (1u64 << CGEventType::KeyUp.0);
+    let kinds = [
+        CGEventType::KeyDown,
+        CGEventType::KeyUp,
+        CGEventType::MouseMoved,
+        CGEventType::LeftMouseDown,
+        CGEventType::RightMouseDown,
+        CGEventType::LeftMouseDragged,
+        CGEventType::ScrollWheel,
+    ];
+    let mask = kinds.iter().fold(0u64, |m, k| m | (1u64 << k.0));
     let tap = unsafe {
         CGEvent::tap_create(
             CGEventTapLocation::SessionEventTap,
@@ -77,7 +88,22 @@ unsafe extern "C-unwind" fn on_event(
         return event.as_ptr();
     }
     let ev = unsafe { event.as_ref() };
-    if CGEvent::integer_value_field(Some(ev), CGEventField::KeyboardEventKeycode) != BACKSLASH {
+    if CGEvent::integer_value_field(Some(ev), CGEventField::EventSourceUserData) == PEBBLE_MARK {
+        return event.as_ptr();
+    }
+    if kind != CGEventType::KeyDown && kind != CGEventType::KeyUp {
+        emit(HotKey::UserInput);
+        return event.as_ptr();
+    }
+    let code = CGEvent::integer_value_field(Some(ev), CGEventField::KeyboardEventKeycode);
+    if code != BACKSLASH {
+        if kind == CGEventType::KeyDown {
+            emit(if code == ESCAPE {
+                HotKey::Escape
+            } else {
+                HotKey::UserInput
+            });
+        }
         return event.as_ptr();
     }
     let flags = CGEvent::flags(Some(ev));
@@ -96,10 +122,14 @@ unsafe extern "C-unwind" fn on_event(
         } else {
             HotKey::ToggleListening
         };
-        if let Some(handler) = HANDLER.get() {
-            handler(key);
-        }
+        emit(key);
     }
     // Drop key up and repeats too, or the front app sees a stray half of the press.
     null_mut()
+}
+
+fn emit(key: HotKey) {
+    if let Some(handler) = HANDLER.get() {
+        handler(key);
+    }
 }

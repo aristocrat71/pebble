@@ -25,6 +25,7 @@ fn on_key(app: &AppHandle, key: HotKey) {
         // The avatar changes first, before any other work for the key starts.
         HotKey::ToggleListening => shell.set_state(app, shell.state().on_listen_key()),
         HotKey::OpenTextBar => bar::open(app),
+        HotKey::Escape | HotKey::UserInput => {}
     }
 }
 
