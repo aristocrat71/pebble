@@ -72,10 +72,14 @@ pub fn check(cmd: &Command, ctx: &Context) -> Verdict {
         return Verdict::Block(reason);
     }
     match cmd {
-        Command::Click { .. } => match ctx.label.as_deref().and_then(risky_word) {
-            Some(word) => Verdict::Confirm(format!("click on an element labelled with {word:?}")),
-            None => Verdict::Allow,
-        },
+        Command::Click { .. } | Command::PressElement { .. } => {
+            match ctx.label.as_deref().and_then(risky_word) {
+                Some(word) => {
+                    Verdict::Confirm(format!("click on an element labelled with {word:?}"))
+                }
+                None => Verdict::Allow,
+            }
+        }
         Command::Press { keys } => press(keys, ctx),
         Command::OpenUrl { url } => {
             let lower = url.to_lowercase();
@@ -97,7 +101,7 @@ fn blocked(cmd: &Command, ctx: &Context) -> Option<String> {
     if acts_on_screen && settings && ctx.window.to_lowercase().contains("privacy") {
         return Some("Pebble never changes Privacy & Security settings".into());
     }
-    if let Command::Type { .. } = cmd
+    if let Command::Type { .. } | Command::TypeElement { .. } = cmd
         && ctx.secure_field
     {
         return Some("Pebble never types into a password field".into());

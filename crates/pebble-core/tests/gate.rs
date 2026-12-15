@@ -137,3 +137,15 @@ fn blocks_win_over_confirms() {
     };
     assert!(blocks(verdict("click 10 10", &ctx)));
 }
+
+#[test]
+fn element_commands_follow_the_same_rules() {
+    assert!(confirms(verdict("press #4", &label("Send"))));
+    assert_eq!(verdict("press #4", &label("Play")), Verdict::Allow);
+    let secure = Context {
+        app: "Firefox".into(),
+        secure_field: true,
+        ..Context::default()
+    };
+    assert!(blocks(verdict(r#"type #2 "hunter2""#, &secure)));
+}
