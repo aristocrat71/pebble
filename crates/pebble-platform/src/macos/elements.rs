@@ -3,8 +3,9 @@ use objc2_application_services::{AXError, AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CGPoint, CGSize};
 use std::ptr::NonNull;
 
+use super::MacInput;
 use super::ax::{attr, element, label, text};
-use crate::{Element, Elements};
+use crate::{Element, Elements, Input};
 
 #[rustfmt::skip]
 const ROLES: [&str; 14] = [
@@ -12,6 +13,8 @@ const ROLES: [&str; 14] = [
     "AXComboBox", "AXMenuButton", "AXMenuItem", "AXSlider", "AXSearchField", "AXDisclosureTriangle", "AXTab",
 ];
 const MAX_LISTED: usize = 150;
+/// Long labels, such as tab titles, cost tokens on every turn.
+const MAX_LABEL: usize = 60;
 const MAX_VISITED: usize = 4000;
 const MAX_DEPTH: usize = 40;
 
@@ -31,13 +34,15 @@ fn frame(el: &AXUIElement) -> Option<(f64, f64, f64, f64)> {
     Some((p.x, p.y, s.width, s.height))
 }
 
-fn describe(el: &AXUIElement) -> Option<Element> {
+/// None for elements the model cannot use: off screen, or a control with no label.
+fn describe(el: &AXUIElement, screen: (f64, f64)) -> Option<Element> {
     let role = text(el, "AXRole")?;
     if !ROLES.contains(&role.as_str()) {
         return None;
     }
     let (x, y, w, h) = frame(el)?;
-    if w < 2.0 || h < 2.0 {
+    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+    if w < 2.0 || h < 2.0 || !(0.0..screen.0).contains(&cx) || !(0.0..screen.1).contains(&cy) {
         return None;
     }
     let secure = text(el, "AXSubrole").as_deref() == Some("AXSecureTextField");
@@ -50,9 +55,15 @@ fn describe(el: &AXUIElement) -> Option<Element> {
         .then(|| text(el, "AXValue"))
         .flatten()
         .map(|v| v.chars().take(80).collect());
-    let label = label(el)
+    let label: String = label(el)
         .or_else(|| text(el, "AXPlaceholderValue"))
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .chars()
+        .take(MAX_LABEL)
+        .collect();
+    if label.trim().is_empty() && !typed {
+        return None;
+    }
     Some(Element {
         role,
         label,
@@ -74,6 +85,7 @@ fn walk(pid: i32) -> Vec<(CFRetained<AXUIElement>, Element)> {
     let root = attr(&app, "AXFocusedWindow")
         .and_then(element)
         .unwrap_or(app);
+    let screen = MacInput.screen_size();
     let (mut found, mut visited) = (Vec::new(), 0);
     let mut stack = vec![(root, 0usize)];
     while let Some((el, depth)) = stack.pop() {
@@ -81,7 +93,7 @@ fn walk(pid: i32) -> Vec<(CFRetained<AXUIElement>, Element)> {
         if visited > MAX_VISITED || found.len() >= MAX_LISTED {
             break;
         }
-        if let Some(info) = describe(&el) {
+        if let Some(info) = describe(&el, screen) {
             found.push((el.clone(), info));
         }
         if depth >= MAX_DEPTH {
