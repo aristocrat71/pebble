@@ -1,7 +1,7 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use pebble_core::command::{Command, Direction, closest_app, to_screen};
+use pebble_core::command::{Command, Direction, closest_app, tab_matches, to_screen};
 use pebble_core::gate::Context;
 use pebble_core::runner::Hands;
 use pebble_platform::macos::{MacElements, MacFrontApp, MacInput, MacInspect};
@@ -57,6 +57,20 @@ impl LiveHands {
     fn point(x: u32, y: u32) -> Result<(f64, f64), String> {
         let (w, h) = MacInput.screen_size();
         to_screen(x, y, w, h).ok_or_else(|| format!("({x}, {y}) is outside the screenshot"))
+    }
+
+    /// Switches to an open tab of the site, in the browser that would open `url`.
+    /// False if there is none, so the caller opens a new tab instead.
+    fn switch_to_tab(url: &str) -> bool {
+        let Some(browser) = MacFrontApp.browser_for(url) else {
+            return false;
+        };
+        let tab = MacElements.list(browser.pid).into_iter().find(|e| {
+            matches!(e.role.as_str(), "AXRadioButton" | "AXTab") && tab_matches(&e.label, url)
+        });
+        let Some(tab) = tab else { return false };
+        MacFrontApp.activate(&browser);
+        MacElements.press(browser.pid, &tab).is_ok()
     }
 
     fn follow_new_front(&mut self) {
@@ -138,7 +152,9 @@ impl Hands for LiveHands {
                 Ok(())
             }
             Command::OpenUrl { url } => {
-                MacInput.open_url(url)?;
+                if !Self::switch_to_tab(url) {
+                    MacInput.open_url(url)?;
+                }
                 self.follow_new_front();
                 Ok(())
             }

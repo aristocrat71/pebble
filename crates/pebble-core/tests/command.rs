@@ -159,7 +159,7 @@ fn dry_run_describes_each_command() {
     use pebble_core::command::describe;
     assert_eq!(
         describe(&one("open url youtube.com")),
-        "open https://youtube.com/ in the default browser"
+        "switch to an open tab of https://youtube.com/, or open it in a new tab"
     );
     assert_eq!(describe(&one("press cmd+t")), "press cmd+t");
     assert_eq!(describe(&one("scroll up 3")), "scroll up 3 lines");
