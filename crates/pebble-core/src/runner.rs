@@ -75,7 +75,9 @@ fn run(
             }
         }
         match cmd {
-            Command::Done => return Outcome::Done,
+            // Only a done the model wrote after seeing the result ends the run.
+            Command::Done if i == 0 => return Outcome::Done,
+            Command::Done => return Outcome::Continue,
             Command::Wait { ms } => {
                 if !wait(Duration::from_millis(*ms as u64), control) {
                     return Outcome::Stopped;
@@ -118,16 +120,14 @@ fn run(
         }
         // A new app or page makes the element numbers and positions of the rest stale.
         if matches!(cmd, Command::OpenApp { .. } | Command::OpenUrl { .. }) {
-            return match &cmds[i + 1..] {
-                [] => Outcome::Continue,
-                [(_, Command::Done)] => Outcome::Done,
-                rest => {
-                    log(Event::BatchCut {
-                        dropped: rest.len(),
-                    });
-                    Outcome::Continue
-                }
-            };
+            let dropped = cmds[i + 1..]
+                .iter()
+                .filter(|(_, c)| *c != Command::Done)
+                .count();
+            if dropped > 0 {
+                log(Event::BatchCut { dropped });
+            }
+            return Outcome::Continue;
         }
     }
     Outcome::Continue

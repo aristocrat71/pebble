@@ -161,13 +161,13 @@ fn user_input_pauses_until_an_answer() {
 }
 
 #[test]
-fn done_ends_the_batch() {
+fn done_ends_the_run_only_as_the_first_command() {
+    let control = FakeControl::new(Answer::Yes);
     let mut hands = FakeHands::default();
-    let (outcome, _) = run(
-        "press a\ndone\npress b",
-        &mut hands,
-        &FakeControl::new(Answer::Yes),
-    );
+    let (outcome, _) = run("press a\ndone\npress b", &mut hands, &control);
+    assert_eq!(outcome, Outcome::Continue);
+    assert_eq!(hands.done.len(), 1);
+    let (outcome, _) = run("done\npress b", &mut hands, &control);
     assert_eq!(outcome, Outcome::Done);
     assert_eq!(hands.done.len(), 1);
 }
@@ -184,6 +184,7 @@ fn opening_ends_the_batch_so_the_next_turn_sees_the_new_screen() {
     assert_eq!(outcome, Outcome::Continue);
     assert_eq!(hands.done.len(), 1);
     assert!(events.contains(&Event::BatchCut { dropped: 2 }));
-    let (outcome, _) = run("open app Finder\ndone", &mut FakeHands::default(), &control);
-    assert_eq!(outcome, Outcome::Done);
+    let (outcome, events) = run("open app Finder\ndone", &mut FakeHands::default(), &control);
+    assert_eq!(outcome, Outcome::Continue);
+    assert!(events.iter().all(|e| !matches!(e, Event::BatchCut { .. })));
 }
