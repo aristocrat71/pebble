@@ -89,6 +89,12 @@ fn turns(
         run.next_step();
         let (user, frame, elements) = match screen::look(run, hands.target()) {
             Ok(s) => {
+                run.log(Event::Observation {
+                    app: s.app.clone(),
+                    screen_w: s.screen.0,
+                    screen_h: s.screen.1,
+                    elements: s.elements.clone(),
+                })?;
                 let prompt = turn_prompt(request, &history, &s.listing);
                 (
                     Message::with_image("user", &prompt, &s.jpeg),

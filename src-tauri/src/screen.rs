@@ -10,6 +10,8 @@ pub struct Seen {
     pub frame: String,
     pub elements: Vec<Element>,
     pub listing: String,
+    pub app: String,
+    pub screen: (f64, f64),
 }
 
 /// Takes the screenshot and the element list, and saves the frame to the run.
@@ -25,12 +27,15 @@ pub fn look(run: &mut Run, app: Option<&AppRef>) -> Result<Seen, String> {
     let mut elements = app.map(|a| MacElements.list(a.pid)).unwrap_or_default();
     drop_repeats(&mut elements);
     let name = app.map(|a| a.name.as_str()).unwrap_or("unknown");
-    let listing = listing(name, &mut elements, MacInput.screen_size());
+    let screen = MacInput.screen_size();
+    let listing = listing(name, &mut elements, screen);
     let frame = saved.unwrap_or_else(|| "frame skipped: run size limit".into());
     Ok(Seen {
         jpeg,
         frame,
         elements,
         listing,
+        app: name.to_string(),
+        screen,
     })
 }
