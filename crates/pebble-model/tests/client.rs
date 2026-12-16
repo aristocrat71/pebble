@@ -103,6 +103,7 @@ fn images_go_as_data_urls_and_leave_the_trace_as_file_names() {
 fn thinking_is_off_unless_the_setting_turns_it_on() {
     let off = ModelClient::new(&ModelConfig::default()).unwrap();
     assert_eq!(off.body(&[])["reasoning_effort"], "none");
+    assert_eq!(off.body(&[])["temperature"], 0);
     let on = ModelClient::new(&ModelConfig {
         thinking: true,
         ..ModelConfig::default()

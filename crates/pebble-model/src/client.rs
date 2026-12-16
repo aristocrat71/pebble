@@ -97,7 +97,13 @@ impl ModelClient {
 
     /// The request body, built separately so the trace can record exactly what is sent.
     pub fn body(&self, messages: &[Message]) -> Value {
-        let mut body = json!({ "model": self.model, "messages": messages, "stream": false });
+        // Temperature 0: the same screen and request should give the same commands.
+        let mut body = json!({
+            "model": self.model,
+            "messages": messages,
+            "stream": false,
+            "temperature": 0,
+        });
         if !self.thinking {
             body["reasoning_effort"] = json!("none");
         }
