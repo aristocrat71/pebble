@@ -22,6 +22,7 @@ pub fn look(run: &mut Run, app: Option<&AppRef>) -> Result<Seen, String> {
         None => shot.jpeg(50),
     };
     let mut elements = app.map(|a| MacElements.list(a.pid)).unwrap_or_default();
+    drop_repeats(&mut elements);
     let listing = listing(
         app.map(|a| a.name.as_str()).unwrap_or("unknown"),
         &mut elements,
@@ -33,6 +34,16 @@ pub fn look(run: &mut Run, app: Option<&AppRef>) -> Result<Seen, String> {
         elements,
         listing,
     })
+}
+
+/// Keeps two of each role and label, such as a "Close tab" button on every tab.
+fn drop_repeats(elements: &mut Vec<Element>) {
+    let mut seen = std::collections::HashMap::new();
+    elements.retain(|e| {
+        let n = seen.entry((e.role.clone(), e.label.clone())).or_insert(0);
+        *n += 1;
+        *n <= 2
+    });
 }
 
 /// Ollama's default context is 4096 tokens, and the image takes about 1100 of them.
