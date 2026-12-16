@@ -54,7 +54,7 @@ impl History {
 }
 
 /// Small models follow rules at the end of the message far better than in the system prompt.
-const REMINDER: &str = "Reply with commands only. Websites open with open url, never by typing in the address bar. Do not repeat a failed step. Write done alone if the request is complete.";
+const REMINDER: &str = "Reply with commands only. Mac apps open with open app NAME. Websites open with open url, never by typing in the address bar. Do not repeat a failed step. Write done alone if the request is complete.";
 
 /// The user message of one turn. The screenshot goes with it as an image.
 pub fn turn_prompt(request: &str, history: &History, listing: &str) -> String {
