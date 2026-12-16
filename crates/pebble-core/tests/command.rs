@@ -217,3 +217,14 @@ fn app_names_match_despite_speech_errors() {
     assert_eq!(closest_app("Fider", &apps), Some("Finder"));
     assert_eq!(closest_app("", &apps), None);
 }
+
+#[test]
+fn several_commands_on_one_line_are_refused() {
+    bad("open app firefox click 486 93 press #2");
+    assert_eq!(
+        one("open app Photo Booth"),
+        Command::OpenApp {
+            name: "Photo Booth".into()
+        }
+    );
+}

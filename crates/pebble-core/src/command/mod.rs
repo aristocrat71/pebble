@@ -19,6 +19,7 @@ use serde::Serialize;
 
 pub const MAX_BATCH: usize = 10;
 const MAX_LINE: usize = 4096;
+const COMMAND_WORDS: [&str; 7] = ["click", "type", "press", "scroll", "open", "wait", "done"];
 const MAX_TYPE: usize = 2000;
 const MAX_WAIT_MS: u32 = 10_000;
 const MAX_SCROLL: u32 = 50;
@@ -100,8 +101,7 @@ pub fn parse(reply: &str) -> Parsed {
 pub fn parse_line(line: &str) -> Option<Result<Command, String>> {
     let (word, rest) = split_word(line);
     let word = word.trim_end_matches(['.', '!', ':']).to_ascii_lowercase();
-    let known = ["click", "type", "press", "scroll", "open", "wait", "done"];
-    if !known.contains(&word.as_str()) {
+    if !COMMAND_WORDS.contains(&word.as_str()) {
         return None;
     }
     if line.len() > MAX_LINE {
@@ -229,6 +229,14 @@ fn open(rest: &str) -> Result<Command, String> {
             let name = name.trim();
             if name.is_empty() || name.len() > 100 {
                 return Err("open app needs a name".into());
+            }
+            // A model sometimes runs several commands together on one line.
+            let words: Vec<&str> = name.split_whitespace().skip(1).collect();
+            if words
+                .iter()
+                .any(|w| COMMAND_WORDS.contains(&w.to_ascii_lowercase().as_str()))
+            {
+                return Err("put each command on its own line".into());
             }
             Ok(Command::OpenApp {
                 name: name.to_string(),
