@@ -67,6 +67,16 @@ fn listing(app: &str, elements: &mut Vec<Element>) -> String {
         if e.secure {
             out.push_str(" (password)");
         }
+        if e.selected {
+            out.push_str(if e.role == "AXCheckBox" {
+                " (checked)"
+            } else {
+                " (selected)"
+            });
+        }
+        if e.focused {
+            out.push_str(" (focused)");
+        }
         out.push('\n');
         if out.len() > MAX_LISTING {
             let left = elements.len() - (i + 1);
