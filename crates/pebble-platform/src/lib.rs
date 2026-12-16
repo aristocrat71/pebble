@@ -101,6 +101,10 @@ pub struct Element {
     pub w: f64,
     pub h: f64,
     pub secure: bool,
+    /// The active tab, a chosen radio button or a ticked checkbox.
+    pub selected: bool,
+    /// The field that has keyboard focus.
+    pub focused: bool,
 }
 
 pub trait Elements {

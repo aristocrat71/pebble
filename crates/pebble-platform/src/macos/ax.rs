@@ -1,7 +1,7 @@
 use std::ptr::NonNull;
 
 use objc2_application_services::{AXError, AXUIElement};
-use objc2_core_foundation::{CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFBoolean, CFNumber, CFRetained, CFString, CFType};
 
 use crate::Inspect;
 
@@ -22,6 +22,19 @@ pub(super) fn attr(el: &AXUIElement, name: &str) -> Option<CFRetained<CFType>> {
 pub(super) fn text(el: &AXUIElement, name: &str) -> Option<String> {
     let s = attr(el, name)?.downcast_ref::<CFString>()?.to_string();
     (!s.is_empty()).then_some(s)
+}
+
+/// A yes-or-no attribute. Some apps give a boolean, others a number such as a radio's 1.
+pub(super) fn flag(el: &AXUIElement, name: &str) -> bool {
+    let Some(v) = attr(el, name) else {
+        return false;
+    };
+    if let Some(b) = v.downcast_ref::<CFBoolean>() {
+        return b.as_bool();
+    }
+    v.downcast_ref::<CFNumber>()
+        .and_then(|n| n.as_i64())
+        .is_some_and(|n| n != 0)
 }
 
 pub(super) fn element(v: CFRetained<CFType>) -> Option<CFRetained<AXUIElement>> {

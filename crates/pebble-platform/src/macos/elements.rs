@@ -4,7 +4,7 @@ use objc2_core_foundation::{CFArray, CFBoolean, CFRetained, CFString, CGPoint, C
 use std::ptr::NonNull;
 
 use super::MacInput;
-use super::ax::{attr, element, label, text};
+use super::ax::{attr, element, flag, label, text};
 use crate::{Element, Elements, Input};
 
 #[rustfmt::skip]
@@ -64,6 +64,11 @@ fn describe(el: &AXUIElement, screen: (f64, f64)) -> Option<Element> {
     if label.trim().is_empty() && !typed {
         return None;
     }
+    let selected = match role.as_str() {
+        "AXRadioButton" | "AXTab" | "AXCheckBox" => flag(el, "AXValue") || flag(el, "AXSelected"),
+        _ => flag(el, "AXSelected"),
+    };
+    let focused = typed && flag(el, "AXFocused");
     Some(Element {
         role,
         label,
@@ -73,6 +78,8 @@ fn describe(el: &AXUIElement, screen: (f64, f64)) -> Option<Element> {
         w,
         h,
         secure,
+        selected,
+        focused,
     })
 }
 
