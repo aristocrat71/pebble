@@ -13,7 +13,7 @@ pub use coords::{SHOT_WIDTH, to_screen};
 pub use dry_run::describe;
 pub use keys::parse_keys;
 pub use prompt::SYSTEM_PROMPT;
-pub use url::parse_url;
+pub use url::{parse_url, tab_matches};
 
 use serde::Serialize;
 

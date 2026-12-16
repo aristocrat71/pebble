@@ -19,3 +19,22 @@ pub fn parse_url(target: &str) -> Result<String, String> {
     }
     Ok(url.to_string())
 }
+
+/// True if a browser tab with this title likely shows the site of `url`. Titles carry no
+/// address, so this checks for the site's name, and for a subdomain such as music too.
+pub fn tab_matches(title: &str, url: &str) -> bool {
+    let Some(host) = ::url::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_lowercase))
+    else {
+        return false;
+    };
+    let parts: Vec<&str> = host.trim_start_matches("www.").split('.').collect();
+    if parts.len() < 2 {
+        return false;
+    }
+    let title = title.to_lowercase();
+    let mut words = vec![parts[parts.len() - 2]];
+    words.extend(&parts[..parts.len() - 2]);
+    words.iter().all(|w| w.len() >= 3 && title.contains(w))
+}

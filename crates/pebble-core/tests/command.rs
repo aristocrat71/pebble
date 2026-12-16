@@ -228,3 +228,23 @@ fn several_commands_on_one_line_are_refused() {
         }
     );
 }
+
+#[test]
+fn tabs_match_their_site_by_title() {
+    use pebble_core::command::tab_matches;
+    let yt = "https://www.youtube.com/";
+    assert!(tab_matches(
+        "Big Hero 6 explained by an idiot - YouTube",
+        yt
+    ));
+    assert!(tab_matches("(3) YouTube", yt));
+    assert!(!tab_matches("Deploy to Snowflake", yt));
+    assert!(!tab_matches("Music", "https://music.youtube.com/"));
+    assert!(tab_matches("YouTube Music", "https://music.youtube.com/"));
+    assert!(!tab_matches("Home - YouTube", "https://music.youtube.com/"));
+    assert!(tab_matches(
+        "aristocrat71/pebble · GitHub",
+        "https://github.com/"
+    ));
+    assert!(!tab_matches("anything", "http://localhost:3000/"));
+}
