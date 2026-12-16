@@ -15,6 +15,8 @@ use pebble_core::trace::prune;
 use pebble_platform::macos::MacKeys;
 use pebble_platform::{GlobalKeys, HotKey};
 use shell::Shell;
+use std::sync::atomic::Ordering;
+
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{App, AppHandle, Manager};
@@ -53,9 +55,11 @@ fn on_key(app: &AppHandle, key: HotKey) {
 
 fn start_keys(app: &AppHandle) {
     let handle = app.clone();
-    if let Err(e) = MacKeys.start(Box::new(move |key| on_key(&handle, key))) {
-        app.state::<Shell>()
-            .error(&format!("global keys not started: {e}"));
+    let shell = app.state::<Shell>();
+    match MacKeys.start(Box::new(move |key| on_key(&handle, key))) {
+        // Live mode needs this: without the tap there is no Esc-twice stop key.
+        Ok(()) => shell.keys_ok.store(true, Ordering::SeqCst),
+        Err(e) => shell.error(&format!("global keys not started: {e}")),
     }
 }
 
@@ -69,6 +73,7 @@ fn make_tray(app: &App) -> tauri::Result<()> {
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "bar" => bar::open(app),
+            "setup" => setup::show(app),
             "quit" => app.exit(0),
             _ => {}
         })
