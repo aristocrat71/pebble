@@ -99,8 +99,8 @@ unsafe extern "C-unwind" fn on_event(
     let code = CGEvent::integer_value_field(Some(ev), CGEventField::KeyboardEventKeycode);
     let flags = CGEvent::flags(Some(ev));
     let repeat = CGEvent::integer_value_field(Some(ev), CGEventField::KeyboardEventAutorepeat) != 0;
-    let others = CGEventFlags::MaskCommand | CGEventFlags::MaskControl | CGEventFlags::MaskShift;
-    if code == SPACE && flags.contains(CGEventFlags::MaskAlternate) && !flags.intersects(others) {
+    let others = CGEventFlags::MaskCommand | CGEventFlags::MaskAlternate | CGEventFlags::MaskShift;
+    if code == SPACE && flags.contains(CGEventFlags::MaskControl) && !flags.intersects(others) {
         if kind == CGEventType::KeyDown && !repeat {
             emit(HotKey::OpenTextBar);
         }
