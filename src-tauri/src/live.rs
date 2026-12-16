@@ -16,8 +16,20 @@ pub struct LiveHands {
 }
 
 impl LiveHands {
-    pub fn new(target: Option<AppRef>, elements: Vec<Element>) -> Self {
-        Self { target, elements }
+    pub fn new(target: Option<AppRef>) -> Self {
+        Self {
+            target,
+            elements: Vec::new(),
+        }
+    }
+
+    pub fn target(&self) -> Option<&AppRef> {
+        self.target.as_ref()
+    }
+
+    /// The list the model saw this turn, which `#N` refers to.
+    pub fn set_elements(&mut self, elements: Vec<Element>) {
+        self.elements = elements;
     }
 
     fn element(&self, n: u32) -> Result<(i32, Element), String> {

@@ -1,11 +1,12 @@
 use chrono::Utc;
 use pebble_core::State;
+use pebble_core::agent::{History, MAX_EMPTY_TURNS, MAX_TURNS, Turns, turn_prompt};
 use pebble_core::command::{Command, Parsed, SYSTEM_PROMPT, describe, parse};
-use pebble_core::runner::{Outcome, run_batch};
+use pebble_core::runner::{Control, Outcome, run_batch};
 use pebble_core::trace::{Event, InputKind, Run, prune};
 use pebble_model::{Message, ModelClient, without_images};
-use pebble_platform::macos::MacFrontApp;
-use pebble_platform::{Element, FrontApp};
+use pebble_platform::macos::{MacFrontApp, MacMemory};
+use pebble_platform::{Element, FrontApp, Memory};
 use tauri::{AppHandle, Manager};
 
 use crate::control::AppControl;
@@ -20,12 +21,15 @@ pub struct Input {
     pub audio_ms: Option<u64>,
 }
 
-/// Ask the model for one batch of commands, then run it live or in dry run.
+/// Runs the agent loop: look, ask the model, act, then look again until done.
 pub async fn run(app: AppHandle, input: Input) {
     let shell = app.state::<Shell>();
     shell.set_state(&app, State::Working);
-    if let Err(e) = traced(&app, &shell, input).await {
-        shell.error(&format!("trace failed: {e}"));
+    let task_app = app.clone();
+    match tauri::async_runtime::spawn_blocking(move || traced(&task_app, input)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => shell.error(&format!("trace failed: {e}")),
+        Err(e) => shell.error(&format!("run task failed: {e}")),
     }
     shell.set_state(&app, State::Done);
     if let Err(e) = prune(&shell.runs, &shell.limits, Utc::now()) {
@@ -33,104 +37,136 @@ pub async fn run(app: AppHandle, input: Input) {
     }
 }
 
-async fn traced(app: &AppHandle, shell: &Shell, input: Input) -> std::io::Result<()> {
-    let target = MacFrontApp.front();
-    let text = input.text;
+/// On a blocking thread: screenshots, the element walk and live input all block.
+fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
+    let shell = app.state::<Shell>();
     let mut run = Run::start(&shell.runs, &shell.limits, Utc::now())?;
     run.log(Event::InputReceived {
         kind: input.kind,
-        text: text.clone(),
+        text: input.text.clone(),
     })?;
     if let Some(ms) = input.audio_ms {
         run.log(Event::AudioLength { ms })?;
-        run.log(Event::Transcript { text: text.clone() })?;
+        run.log(Event::Transcript {
+            text: input.text.clone(),
+        })?;
     }
     let client = match ModelClient::new(&shell.settings.model) {
         Ok(c) => c,
-        Err(e) => return finish_with_error(run, shell, e.to_string()),
+        Err(e) => return finish_with_error(run, &shell, e.to_string()),
     };
-    run.next_step();
-    let look_at = target.clone();
-    let (mut run, seen) = tauri::async_runtime::spawn_blocking(move || {
-        let seen = screen::look(&mut run, look_at.as_ref());
-        (run, seen)
-    })
-    .await
-    .expect("screen task");
-    let (user, frame, elements) = match seen {
-        Ok(s) => {
-            let prompt = format!("{text}\n\n{}", s.listing);
-            (
-                Message::with_image("user", &prompt, &s.jpeg),
-                s.frame,
-                s.elements,
-            )
-        }
-        Err(e) => {
-            shell.error(&format!("no screenshot: {e}"));
-            run.log(Event::FrameSkipped { reason: e })?;
-            (Message::new("user", &text), String::new(), Vec::new())
-        }
-    };
-    let body = client.body(&[Message::new("system", SYSTEM_PROMPT), user]);
-    run.log(Event::ModelRequest {
-        model: client.model().into(),
-        body: without_images(&body, &frame),
-    })?;
-    let reply = match client.chat(&body).await {
-        Ok(r) => r,
-        Err(e) => return finish_with_error(run, shell, e.to_string()),
-    };
-    shell.info(&format!("model answered in {} ms", reply.ms));
-    run.log(Event::ModelReply {
-        text: reply.text.clone(),
-        prompt_tokens: reply.prompt_tokens,
-        reply_tokens: reply.reply_tokens,
-        ms: reply.ms,
-    })?;
-    let parsed = parse(&reply.text);
-    log_parsed(&mut run, &parsed)?;
-    if !shell.settings.live {
-        dry_run(&mut run, shell, &parsed.commands, &elements)?;
-        run.finish("dry_run")?;
-        return Ok(());
-    }
-    if !shell.keys_ok.load(std::sync::atomic::Ordering::SeqCst) {
-        shell.error("live mode refused: the stop key is not available");
-        run.log(Event::LiveRefused {
-            reason: "the stop key (Esc twice) is not available".into(),
-        })?;
-        dry_run(&mut run, shell, &parsed.commands, &elements)?;
-        run.finish("live_refused")?;
-        return Ok(());
-    }
-    let (run, outcome) = live(app.clone(), run, parsed.commands, target, elements).await;
-    shell.info(&format!("live run ended: {outcome:?}"));
-    run.finish(&outcome_name(&outcome))?;
+    shell.run.begin();
+    let end = turns(app, &shell, &client, &mut run, &input.text);
+    shell.run.end();
+    let end = end?;
+    shell.info(&format!("run ended: {end}"));
+    run.finish(&end)?;
     Ok(())
 }
 
-async fn live(
-    app: AppHandle,
-    mut run: Run,
-    cmds: Vec<(String, Command)>,
-    target: Option<pebble_platform::AppRef>,
-    elements: Vec<Element>,
-) -> (Run, Outcome) {
-    let shell = app.state::<Shell>();
-    shell.run.begin();
-    let task_app = app.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        let mut hands = LiveHands::new(target, elements);
-        let control = AppControl(task_app);
-        let outcome = run_batch(&cmds, &mut hands, &control, &mut |e| {
+/// The loop itself. Returns the outcome written to `run_finished`.
+fn turns(
+    app: &AppHandle,
+    shell: &Shell,
+    client: &ModelClient,
+    run: &mut Run,
+    request: &str,
+) -> std::io::Result<String> {
+    let mut hands = LiveHands::new(MacFrontApp.front());
+    let control = AppControl(app.clone());
+    let mut history = History::default();
+    let mut turns = Turns::default();
+    loop {
+        let Some(n) = turns.next() else {
+            run.log(Event::LimitReached {
+                limit: format!("{MAX_TURNS} turns"),
+            })?;
+            return Ok("turn_limit".into());
+        };
+        if control.stopped() {
+            return Ok("stopped".into());
+        }
+        run.next_step();
+        let (user, frame, elements) = match screen::look(run, hands.target()) {
+            Ok(s) => {
+                let prompt = turn_prompt(request, &history, &s.listing);
+                (
+                    Message::with_image("user", &prompt, &s.jpeg),
+                    s.frame,
+                    s.elements,
+                )
+            }
+            Err(e) => {
+                shell.error(&format!("no screenshot: {e}"));
+                run.log(Event::FrameSkipped { reason: e })?;
+                let prompt = turn_prompt(request, &history, "No screenshot this turn.\n");
+                (Message::new("user", &prompt), String::new(), Vec::new())
+            }
+        };
+        let body = client.body(&[Message::new("system", SYSTEM_PROMPT), user]);
+        run.log(Event::ModelRequest {
+            model: client.model().into(),
+            body: without_images(&body, &frame),
+        })?;
+        let reply = match tauri::async_runtime::block_on(client.chat(&body)) {
+            Ok(r) => r,
+            Err(e) => {
+                shell.error(&e.to_string());
+                run.log(Event::ModelError {
+                    error: e.to_string(),
+                })?;
+                return Ok("model_error".into());
+            }
+        };
+        shell.info(&format!("turn {n}: model answered in {} ms", reply.ms));
+        run.log(Event::ModelReply {
+            text: reply.text.clone(),
+            prompt_tokens: reply.prompt_tokens,
+            reply_tokens: reply.reply_tokens,
+            ms: reply.ms,
+        })?;
+        run.log(Event::Memory {
+            pebble_mb: MacMemory.pebble_mb(),
+            model_server_mb: MacMemory.model_server_mb(),
+        })?;
+        if control.stopped() {
+            return Ok("stopped".into());
+        }
+        let parsed = parse(&reply.text);
+        log_parsed(run, &parsed)?;
+        for (line, reason) in &parsed.errors {
+            let (line, reason) = (line.clone(), reason.clone());
+            history.record(n, &Event::ParseError { line, reason });
+        }
+        if !shell.settings.live {
+            dry_run(run, shell, &parsed.commands, &elements)?;
+            return Ok("dry_run".into());
+        }
+        if !shell.keys_ok.load(std::sync::atomic::Ordering::SeqCst) {
+            shell.error("live mode refused: the stop key is not available");
+            run.log(Event::LiveRefused {
+                reason: "the stop key (Esc twice) is not available".into(),
+            })?;
+            dry_run(run, shell, &parsed.commands, &elements)?;
+            return Ok("live_refused".into());
+        }
+        if !turns.had_commands(!parsed.commands.is_empty()) {
+            run.log(Event::LimitReached {
+                limit: format!("{MAX_EMPTY_TURNS} turns without a usable command"),
+            })?;
+            return Ok("no_commands".into());
+        }
+        hands.set_elements(elements);
+        let outcome = run_batch(&parsed.commands, &mut hands, &control, &mut |e| {
+            history.record(n, &e);
             let _ = run.log(e);
         });
-        (run, outcome)
-    })
-    .await;
-    shell.run.end();
-    result.expect("live run task")
+        match outcome {
+            // A failed step goes into the history, and the model tries another way.
+            Outcome::Continue | Outcome::Failed(_) => {}
+            end => return Ok(outcome_name(&end)),
+        }
+    }
 }
 
 fn outcome_name(outcome: &Outcome) -> String {
