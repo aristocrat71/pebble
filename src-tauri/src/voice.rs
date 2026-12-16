@@ -27,6 +27,16 @@ impl Voice {
     }
 }
 
+/// Frees the speech model before Pebble exits. See `Engine::unload`.
+pub fn unload(app: &AppHandle) {
+    let voice = app.state::<Voice>();
+    voice
+        .engine
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .unload();
+}
+
 /// Loads the speech model in the background, so the first request does not wait for it.
 pub fn warm(app: &AppHandle) {
     let app = app.clone();
