@@ -9,7 +9,7 @@ mod prompt;
 mod url;
 
 pub use apps::closest_app;
-pub use coords::{SHOT_WIDTH, to_screen};
+pub use coords::{from_screen, to_screen};
 pub use dry_run::describe;
 pub use keys::parse_keys;
 pub use prompt::SYSTEM_PROMPT;
@@ -23,7 +23,7 @@ const COMMAND_WORDS: [&str; 7] = ["click", "type", "press", "scroll", "open", "w
 const MAX_TYPE: usize = 2000;
 const MAX_WAIT_MS: u32 = 10_000;
 const MAX_SCROLL: u32 = 50;
-const MAX_COORD: u32 = 10_000;
+const MAX_COORD: u32 = coords::SCALE as u32;
 const MAX_ELEMENT: u32 = 999;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

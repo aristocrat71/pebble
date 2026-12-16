@@ -75,7 +75,7 @@ fn malformed_lines_are_reported() {
         "click 10",
         "click -5 10",
         "click 1.5 2",
-        "click 99999 1",
+        "click 1001 1",
         "type hello",
         r#"type """#,
         "press cmd+",

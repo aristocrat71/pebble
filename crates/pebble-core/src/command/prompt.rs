@@ -2,7 +2,7 @@
 pub const SYSTEM_PROMPT: &str = r#"You are Pebble. You control the user's Mac to do what they ask.
 Reply only with commands, one per line, from this list:
 
-click X Y               click at pixel X, Y of the screenshot
+click X Y               click at X, Y: both run from 0 to 1000 across the screenshot
 type "text"             type text, written as a JSON string
 press KEY               press a key or a combination, such as enter or cmd+t
 press #N                press element N of the element list
