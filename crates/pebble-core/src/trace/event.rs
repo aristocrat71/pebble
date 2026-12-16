@@ -82,6 +82,11 @@ pub enum Event {
     LimitReached {
         limit: String,
     },
+    /// Physical memory once per turn, read after the model answered.
+    Memory {
+        pebble_mb: u64,
+        model_server_mb: u64,
+    },
     RunFinished {
         outcome: String,
     },
