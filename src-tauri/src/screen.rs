@@ -21,8 +21,11 @@ pub fn look(run: &mut Run, app: Option<&AppRef>) -> Result<Seen, String> {
         Some(name) => std::fs::read(run.dir().join(name)).map_err(|e| e.to_string())?,
         None => shot.jpeg(50),
     };
-    let elements = app.map(|a| MacElements.list(a.pid)).unwrap_or_default();
-    let listing = listing(app.map(|a| a.name.as_str()).unwrap_or("unknown"), &elements);
+    let mut elements = app.map(|a| MacElements.list(a.pid)).unwrap_or_default();
+    let listing = listing(
+        app.map(|a| a.name.as_str()).unwrap_or("unknown"),
+        &mut elements,
+    );
     let frame = saved.unwrap_or_else(|| "frame skipped: run size limit".into());
     Ok(Seen {
         jpeg,
@@ -32,8 +35,13 @@ pub fn look(run: &mut Run, app: Option<&AppRef>) -> Result<Seen, String> {
     })
 }
 
-/// The numbered list as the model reads it, in screenshot pixels.
-fn listing(app: &str, elements: &[Element]) -> String {
+/// Ollama's default context is 4096 tokens, and the image takes about 1100 of them.
+/// About 3.5 characters make a token, so this keeps the list near 1300 tokens.
+const MAX_LISTING: usize = 4500;
+
+/// The numbered list as the model reads it, in screenshot pixels. Elements past the
+/// size limit are dropped from `elements` too, so `#N` only names listed ones.
+fn listing(app: &str, elements: &mut Vec<Element>) -> String {
     let scale = SHOT_WIDTH as f64 / MacInput.screen_size().0;
     let mut out =
         format!("Front app: {app}\nElements (number, role, label, center in screenshot pixels):\n");
@@ -52,6 +60,12 @@ fn listing(app: &str, elements: &[Element]) -> String {
             out.push_str(" (password)");
         }
         out.push('\n');
+        if out.len() > MAX_LISTING {
+            let left = elements.len() - (i + 1);
+            out.push_str(&format!("({left} more elements not listed)\n"));
+            elements.truncate(i + 1);
+            break;
+        }
     }
     out
 }
