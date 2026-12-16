@@ -67,6 +67,12 @@ impl Engine {
         Ok(())
     }
 
+    /// Must run before the process exits: ggml's Metal device checks at exit that no
+    /// model still holds GPU memory, and aborts if one does.
+    pub fn unload(&mut self) {
+        self.session = None;
+    }
+
     pub fn is_loaded(&self) -> bool {
         self.session.is_some()
     }

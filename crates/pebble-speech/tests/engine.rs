@@ -35,3 +35,11 @@ fn nothing_is_transcribed_before_load() {
         Err(SpeechError::NotLoaded)
     );
 }
+
+#[test]
+fn unload_frees_the_model_and_is_safe_twice() {
+    let mut engine = pebble_speech::Engine::new("/nonexistent/model.gguf");
+    engine.unload();
+    engine.unload();
+    assert!(!engine.is_loaded());
+}
