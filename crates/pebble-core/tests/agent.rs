@@ -28,9 +28,10 @@ fn history_keeps_results_and_parse_errors_only() {
             reason: "unknown command".into(),
         },
     );
+    h.record(2, &Event::BatchCut { dropped: 2 });
     assert_eq!(
         h.text(),
-        "turn 1: press #3 -> ok\nturn 2: press #9 -> failed: there is no element #9\nturn 2: tap 3 -> not a command: unknown command"
+        "turn 1: press #3 -> ok\nturn 2: press #9 -> failed: there is no element #9\nturn 2: tap 3 -> not a command: unknown command\nturn 2: the screen changed, so the next 2 commands did not run"
     );
 }
 
@@ -51,7 +52,7 @@ fn turn_prompt_has_request_history_and_list() {
         &h,
         "Front app: Finder\n#1 Button \"Back\" at 10,10\n",
     );
-    assert!(p.starts_with("Request: open Downloads\n\nSteps so far:\nturn 1: open app Finder -> ok\n\nFront app: Finder"));
+    assert!(p.starts_with("Request: open Downloads\n\nSteps so far (ok means the command ran, not that it worked):\nturn 1: open app Finder -> ok\n\nFront app: Finder"));
 }
 
 #[test]

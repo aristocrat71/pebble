@@ -28,6 +28,9 @@ impl History {
                 )
             }
             Event::ParseError { line, reason } => format!("{line} -> not a command: {reason}"),
+            Event::BatchCut { dropped } => {
+                format!("the screen changed, so the next {dropped} commands did not run")
+            }
             _ => return,
         };
         let mut line = format!("turn {turn}: {line}");
@@ -53,7 +56,7 @@ impl History {
 /// The user message of one turn. The screenshot goes with it as an image.
 pub fn turn_prompt(request: &str, history: &History, listing: &str) -> String {
     format!(
-        "Request: {request}\n\nSteps so far:\n{}\n\n{listing}\nWrite the next commands, or done if the request is complete.",
+        "Request: {request}\n\nSteps so far (ok means the command ran, not that it worked):\n{}\n\n{listing}\nWrite the next commands, or done if the request is complete.",
         history.text()
     )
 }
