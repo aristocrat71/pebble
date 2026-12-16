@@ -65,6 +65,7 @@ pub struct Reply {
 pub struct ModelClient {
     endpoint: Url,
     model: String,
+    thinking: bool,
     http: reqwest::Client,
 }
 
@@ -85,6 +86,7 @@ impl ModelClient {
         Ok(Self {
             endpoint,
             model: config.model.clone(),
+            thinking: config.thinking,
             http,
         })
     }
@@ -95,7 +97,11 @@ impl ModelClient {
 
     /// The request body, built separately so the trace can record exactly what is sent.
     pub fn body(&self, messages: &[Message]) -> Value {
-        json!({ "model": self.model, "messages": messages, "stream": false })
+        let mut body = json!({ "model": self.model, "messages": messages, "stream": false });
+        if !self.thinking {
+            body["reasoning_effort"] = json!("none");
+        }
+        body
     }
 
     pub async fn chat(&self, body: &Value) -> Result<Reply, ModelError> {

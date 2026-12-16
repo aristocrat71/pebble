@@ -10,6 +10,8 @@ pub struct ModelConfig {
     pub base_url: String,
     pub model: String,
     pub timeout_secs: u64,
+    /// Off sends `reasoning_effort: "none"`, which Ollama honors. Off is about 5x faster.
+    pub thinking: bool,
 }
 
 impl Default for ModelConfig {
@@ -18,6 +20,7 @@ impl Default for ModelConfig {
             base_url: "http://127.0.0.1:11434/v1".into(),
             model: "qwen3.5:4b".into(),
             timeout_secs: 120,
+            thinking: false,
         }
     }
 }

@@ -98,3 +98,15 @@ fn images_go_as_data_urls_and_leave_the_trace_as_file_names() {
     );
     assert_eq!(traced["messages"][0]["content"], "hi");
 }
+
+#[test]
+fn thinking_is_off_unless_the_setting_turns_it_on() {
+    let off = ModelClient::new(&ModelConfig::default()).unwrap();
+    assert_eq!(off.body(&[])["reasoning_effort"], "none");
+    let on = ModelClient::new(&ModelConfig {
+        thinking: true,
+        ..ModelConfig::default()
+    })
+    .unwrap();
+    assert!(on.body(&[]).get("reasoning_effort").is_none());
+}
