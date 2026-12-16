@@ -49,7 +49,7 @@ fn turn_prompt_has_request_history_and_list() {
     h.record(1, &result("open app Finder", None));
     let p = turn_prompt(
         "open Downloads",
-        &h,
+        &h.text(),
         "Front app: Finder\n#1 Button \"Back\" at 10,10\n",
     );
     assert!(p.starts_with("Request: open Downloads\n\nSteps so far (ok means the command ran, not that it worked):\nturn 1: open app Finder -> ok\n\nFront app: Finder"));

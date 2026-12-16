@@ -95,7 +95,7 @@ fn turns(
                     screen_h: s.screen.1,
                     elements: s.elements.clone(),
                 })?;
-                let prompt = turn_prompt(request, &history, &s.listing);
+                let prompt = turn_prompt(request, &history.text(), &s.listing);
                 (
                     Message::with_image("user", &prompt, &s.jpeg),
                     s.frame,
@@ -105,7 +105,7 @@ fn turns(
             Err(e) => {
                 shell.error(&format!("no screenshot: {e}"));
                 run.log(Event::FrameSkipped { reason: e })?;
-                let prompt = turn_prompt(request, &history, "No screenshot this turn.\n");
+                let prompt = turn_prompt(request, &history.text(), "No screenshot this turn.\n");
                 (Message::new("user", &prompt), String::new(), Vec::new())
             }
         };

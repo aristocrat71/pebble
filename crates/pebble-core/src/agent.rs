@@ -57,10 +57,10 @@ impl History {
 const REMINDER: &str = "Reply with commands only. Mac apps open with open app NAME. Websites open with open url, never by typing in the address bar. Do not repeat a failed step. Write done alone if the request is complete.";
 
 /// The user message of one turn. The screenshot goes with it as an image.
-pub fn turn_prompt(request: &str, history: &History, listing: &str) -> String {
+/// `history` is `History::text`, or the same text saved in a trace.
+pub fn turn_prompt(request: &str, history: &str, listing: &str) -> String {
     format!(
-        "Request: {request}\n\nSteps so far (ok means the command ran, not that it worked):\n{}\n\n{listing}\n{REMINDER}",
-        history.text()
+        "Request: {request}\n\nSteps so far (ok means the command ran, not that it worked):\n{history}\n\n{listing}\n{REMINDER}"
     )
 }
 
