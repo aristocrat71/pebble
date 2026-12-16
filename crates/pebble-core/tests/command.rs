@@ -179,6 +179,7 @@ fn prompt_example_parses() {
 #[test]
 fn element_commands_parse() {
     assert_eq!(one("press #12"), Command::PressElement { n: 12 });
+    assert_eq!(one("click #12"), Command::PressElement { n: 12 });
     assert_eq!(
         one(r#"type #3 "cats""#),
         Command::TypeElement {
@@ -190,6 +191,7 @@ fn element_commands_parse() {
         "press #0",
         "press #x",
         "press #1000",
+        "click #x",
         "type #3 cats",
         r#"type 3 "cats""#,
         "type #3",

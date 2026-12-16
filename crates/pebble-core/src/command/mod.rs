@@ -106,6 +106,8 @@ pub fn parse_line(line: &str) -> Option<Result<Command, String>> {
         return Some(Err("line too long".into()));
     }
     Some(match word.as_str() {
+        // Small models often write click #N for an element.
+        "click" if rest.starts_with('#') => element(rest).map(|n| Command::PressElement { n }),
         "click" => click(rest),
         "type" if rest.starts_with('#') => type_element(rest),
         "type" => type_text(rest),
