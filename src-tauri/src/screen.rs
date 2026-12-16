@@ -1,6 +1,7 @@
+use pebble_core::command::from_screen;
 use pebble_core::trace::Run;
 use pebble_platform::macos::{MacElements, MacInput, MacScreen};
-use pebble_platform::{AppRef, Element, Elements, Input, SHOT_WIDTH, Screen};
+use pebble_platform::{AppRef, Element, Elements, Input, Screen};
 
 /// What the model is shown for one step.
 pub struct Seen {
@@ -50,20 +51,16 @@ fn drop_repeats(elements: &mut Vec<Element>) {
 /// About 3.5 characters make a token, so this keeps the list near 1300 tokens.
 const MAX_LISTING: usize = 4500;
 
-/// The numbered list as the model reads it, in screenshot pixels. Elements past the
+/// The numbered list as the model reads it, positions on the model's 0 to 1000 scale. Elements past the
 /// size limit are dropped from `elements` too, so `#N` only names listed ones.
 fn listing(app: &str, elements: &mut Vec<Element>) -> String {
-    let scale = SHOT_WIDTH as f64 / MacInput.screen_size().0;
+    let (sw, sh) = MacInput.screen_size();
     let mut out =
-        format!("Front app: {app}\nElements (number, role, label, center in screenshot pixels):\n");
+        format!("Front app: {app}\nElements (number, role, label, center from 0 to 1000):\n");
     for (i, e) in elements.iter().enumerate() {
-        let (cx, cy) = ((e.x + e.w / 2.0) * scale, (e.y + e.h / 2.0) * scale);
+        let (cx, cy) = from_screen(e.x + e.w / 2.0, e.y + e.h / 2.0, sw, sh);
         let role = e.role.trim_start_matches("AX");
-        out.push_str(&format!(
-            "#{} {role} {:?} at {cx:.0},{cy:.0}",
-            i + 1,
-            e.label
-        ));
+        out.push_str(&format!("#{} {role} {:?} at {cx},{cy}", i + 1, e.label));
         if let Some(v) = &e.value {
             out.push_str(&format!(" value {v:?}"));
         }
