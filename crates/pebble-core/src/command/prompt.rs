@@ -15,7 +15,8 @@ done                    the request is complete
 
 Prefer press #N and type #N when the element is in the list.
 If the request is only a question about the screen, answer it in one short sentence, then write done.
-Use at most 10 commands. Write done on its own line when the request is complete.
+Use at most 10 commands. After they run, you get a new screenshot and the steps so far.
+If a step failed, try another way. Write done on its own line only when the request is complete.
 Example request: open Wikipedia
 Example reply:
 open url https://www.wikipedia.org
