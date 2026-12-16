@@ -1,7 +1,7 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use pebble_core::command::{Command, Direction, to_screen};
+use pebble_core::command::{Command, Direction, closest_app, to_screen};
 use pebble_core::gate::Context;
 use pebble_core::runner::Hands;
 use pebble_platform::macos::{MacElements, MacFrontApp, MacInput, MacInspect};
@@ -129,6 +129,10 @@ impl Hands for LiveHands {
                 }
             }
             Command::OpenApp { name } => {
+                let installed = MacInput.installed_apps();
+                let name = closest_app(name, &installed).ok_or_else(|| {
+                    format!("no app is named {name:?}; for a website, use open url")
+                })?;
                 MacInput.open_app(name)?;
                 self.follow_new_front();
                 Ok(())

@@ -67,6 +67,8 @@ pub trait Input {
     /// Positive `dy` scrolls up, positive `dx` scrolls left, both in lines.
     fn scroll(&self, dx: i32, dy: i32) -> Result<(), String>;
     fn open_app(&self, name: &str) -> Result<(), String>;
+    /// Names of the apps that `open_app` can open, without ".app".
+    fn installed_apps(&self) -> Vec<String>;
     fn open_url(&self, url: &str) -> Result<(), String>;
     fn release_all(&self);
     fn screen_size(&self) -> (f64, f64);

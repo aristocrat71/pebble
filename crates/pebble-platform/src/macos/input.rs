@@ -112,6 +112,33 @@ impl Input for MacInput {
         open(&["-a", name])
     }
 
+    fn installed_apps(&self) -> Vec<String> {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let dirs = [
+            "/Applications".to_string(),
+            "/Applications/Utilities".into(),
+            "/System/Applications".into(),
+            "/System/Applications/Utilities".into(),
+            "/System/Library/CoreServices".into(),
+            format!("{home}/Applications"),
+        ];
+        let mut names: Vec<String> = dirs
+            .iter()
+            .filter_map(|d| std::fs::read_dir(d).ok())
+            .flatten()
+            .filter_map(|e| {
+                e.ok()?
+                    .file_name()
+                    .to_str()?
+                    .strip_suffix(".app")
+                    .map(String::from)
+            })
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
     fn open_url(&self, url: &str) -> Result<(), String> {
         open(&[url])
     }
