@@ -107,3 +107,9 @@ pub trait Elements {
     /// Finds `el` again and gives it keyboard focus.
     fn focus(&self, pid: i32, el: &Element) -> Result<(), String>;
 }
+
+pub trait Memory {
+    fn pebble_mb(&self) -> u64;
+    /// Summed over every model server process, such as Ollama's app and its runner.
+    fn model_server_mb(&self) -> u64;
+}
