@@ -2447,6 +2447,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pebble-eval"
+version = "0.1.0"
+dependencies = [
+ "pebble-core",
+ "pebble-model",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "pebble-model"
 version = "0.1.0"
 dependencies = [
