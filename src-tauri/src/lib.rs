@@ -94,6 +94,12 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     }
     app.manage(voice::Voice::new(&shell.settings.speech_model));
     app.manage(shell);
+    let handle = app.handle().clone();
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        handle.state::<Shell>().error(&format!("panic: {info}"));
+        default_hook(info);
+    }));
     make_tray(app)?;
     windows::make_panels(app)?;
     windows::follow_cursor(app.handle().clone());
