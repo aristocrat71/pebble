@@ -82,6 +82,14 @@ pub enum Event {
     LimitReached {
         limit: String,
     },
+    /// What the model was shown besides the image, so a turn can be replayed or labeled.
+    /// Only the listed elements: `#N` is `elements[N - 1]`.
+    Observation {
+        app: String,
+        screen_w: f64,
+        screen_h: f64,
+        elements: Vec<crate::observe::Element>,
+    },
     /// Physical memory once per turn, read after the model answered.
     Memory {
         pebble_mb: u64,
