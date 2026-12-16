@@ -1,12 +1,14 @@
 //! The command language: one command per line in the model's reply.
 //! Model output is untrusted, so a bad line is reported and skipped, never a panic.
 
+mod apps;
 mod coords;
 mod dry_run;
 mod keys;
 mod prompt;
 mod url;
 
+pub use apps::closest_app;
 pub use coords::{SHOT_WIDTH, to_screen};
 pub use dry_run::describe;
 pub use keys::parse_keys;

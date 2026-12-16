@@ -199,3 +199,21 @@ fn element_commands_parse() {
         bad(line);
     }
 }
+
+#[test]
+fn app_names_match_despite_speech_errors() {
+    use pebble_core::command::closest_app;
+    let apps: Vec<String> = ["Odyn", "Firefox", "Finder", "Visual Studio Code", "Notes"]
+        .map(String::from)
+        .into();
+    assert_eq!(closest_app("Oden", &apps), Some("Odyn"));
+    assert_eq!(closest_app("firefox", &apps), Some("Firefox"));
+    assert_eq!(
+        closest_app("visual-studio code", &apps),
+        Some("Visual Studio Code")
+    );
+    assert_eq!(closest_app("Notes", &apps), Some("Notes"));
+    assert_eq!(closest_app("youtube", &apps), None);
+    assert_eq!(closest_app("Fider", &apps), Some("Finder"));
+    assert_eq!(closest_app("", &apps), None);
+}
