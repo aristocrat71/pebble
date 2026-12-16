@@ -14,6 +14,9 @@ use crate::live::LiveHands;
 use crate::screen;
 use crate::shell::Shell;
 
+/// The model takes about 3 GB. Far more means a cache is growing again.
+const MODEL_SERVER_WARN_MB: u64 = 6000;
+
 /// A request, typed or spoken. A spoken one also carries the length of its audio.
 pub struct Input {
     pub kind: InputKind,
@@ -131,10 +134,17 @@ fn turns(
             reply_tokens: reply.reply_tokens,
             ms: reply.ms,
         })?;
+        let model_server_mb = MacMemory.model_server_mb();
         run.log(Event::Memory {
             pebble_mb: MacMemory.pebble_mb(),
-            model_server_mb: MacMemory.model_server_mb(),
+            model_server_mb,
         })?;
+        if model_server_mb > MODEL_SERVER_WARN_MB {
+            shell.error(&format!(
+                "the model server uses {model_server_mb} MB. If it keeps growing, run \
+                 launchctl setenv LLAMA_ARG_CACHE_RAM 0 and restart Ollama (NOTES.md)"
+            ));
+        }
         if control.stopped() {
             return Ok("stopped".into());
         }
