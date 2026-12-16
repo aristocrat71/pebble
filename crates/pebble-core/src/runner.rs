@@ -62,7 +62,7 @@ fn run(
     control: &dyn Control,
     log: &mut dyn FnMut(Event),
 ) -> Outcome {
-    for (line, cmd) in cmds {
+    for (i, (line, cmd)) in cmds.iter().enumerate() {
         if control.stopped() {
             return Outcome::Stopped;
         }
@@ -115,6 +115,19 @@ fn run(
         });
         if let Err(e) = result {
             return Outcome::Failed(e);
+        }
+        // A new app or page makes the element numbers and positions of the rest stale.
+        if matches!(cmd, Command::OpenApp { .. } | Command::OpenUrl { .. }) {
+            return match &cmds[i + 1..] {
+                [] => Outcome::Continue,
+                [(_, Command::Done)] => Outcome::Done,
+                rest => {
+                    log(Event::BatchCut {
+                        dropped: rest.len(),
+                    });
+                    Outcome::Continue
+                }
+            };
         }
     }
     Outcome::Continue

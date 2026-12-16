@@ -171,3 +171,19 @@ fn done_ends_the_batch() {
     assert_eq!(outcome, Outcome::Done);
     assert_eq!(hands.done.len(), 1);
 }
+
+#[test]
+fn opening_ends_the_batch_so_the_next_turn_sees_the_new_screen() {
+    let control = FakeControl::new(Answer::Yes);
+    let mut hands = FakeHands::default();
+    let (outcome, events) = run(
+        "open url https://youtube.com\ntype #1 \"lofi\"\npress enter",
+        &mut hands,
+        &control,
+    );
+    assert_eq!(outcome, Outcome::Continue);
+    assert_eq!(hands.done.len(), 1);
+    assert!(events.contains(&Event::BatchCut { dropped: 2 }));
+    let (outcome, _) = run("open app Finder\ndone", &mut FakeHands::default(), &control);
+    assert_eq!(outcome, Outcome::Done);
+}
