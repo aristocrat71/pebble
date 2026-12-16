@@ -16,6 +16,7 @@ use crate::{GlobalKeys, HotKey};
 // kVK_ANSI_Backslash. Other keyboard layouts can put the key elsewhere.
 const BACKSLASH: i64 = 42;
 const ESCAPE: i64 = 53;
+const SPACE: i64 = 49;
 
 type Handler = Box<dyn Fn(HotKey) + Send + Sync>;
 static HANDLER: OnceLock<Handler> = OnceLock::new();
@@ -96,6 +97,15 @@ unsafe extern "C-unwind" fn on_event(
         return event.as_ptr();
     }
     let code = CGEvent::integer_value_field(Some(ev), CGEventField::KeyboardEventKeycode);
+    let flags = CGEvent::flags(Some(ev));
+    let repeat = CGEvent::integer_value_field(Some(ev), CGEventField::KeyboardEventAutorepeat) != 0;
+    let others = CGEventFlags::MaskCommand | CGEventFlags::MaskAlternate | CGEventFlags::MaskShift;
+    if code == SPACE && flags.contains(CGEventFlags::MaskControl) && !flags.intersects(others) {
+        if kind == CGEventType::KeyDown && !repeat {
+            emit(HotKey::OpenTextBar);
+        }
+        return null_mut();
+    }
     if code != BACKSLASH {
         if kind == CGEventType::KeyDown {
             emit(if code == ESCAPE {
@@ -106,8 +116,7 @@ unsafe extern "C-unwind" fn on_event(
         }
         return event.as_ptr();
     }
-    let flags = CGEvent::flags(Some(ev));
-    if flags.contains(CGEventFlags::MaskCommand) {
+    if flags.intersects(CGEventFlags::MaskCommand | CGEventFlags::MaskControl) {
         return event.as_ptr();
     }
     if flags.contains(CGEventFlags::MaskAlternate) {
@@ -115,14 +124,8 @@ unsafe extern "C-unwind" fn on_event(
         CGEvent::set_flags(Some(ev), flags - CGEventFlags::MaskAlternate);
         return event.as_ptr();
     }
-    let repeat = CGEvent::integer_value_field(Some(ev), CGEventField::KeyboardEventAutorepeat) != 0;
     if kind == CGEventType::KeyDown && !repeat {
-        let key = if flags.contains(CGEventFlags::MaskControl) {
-            HotKey::OpenTextBar
-        } else {
-            HotKey::ToggleListening
-        };
-        emit(key);
+        emit(HotKey::ToggleListening);
     }
     // Drop key up and repeats too, or the front app sees a stray half of the press.
     null_mut()
