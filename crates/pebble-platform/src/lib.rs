@@ -89,23 +89,7 @@ pub trait Screen {
     fn capture(&self) -> Result<Shot, String>;
 }
 
-/// One element of the numbered list. The frame is in screen points.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Element {
-    pub role: String,
-    pub label: String,
-    /// The text in a field. Never read from a password field.
-    pub value: Option<String>,
-    pub x: f64,
-    pub y: f64,
-    pub w: f64,
-    pub h: f64,
-    pub secure: bool,
-    /// The active tab, a chosen radio button or a ticked checkbox.
-    pub selected: bool,
-    /// The field that has keyboard focus.
-    pub focused: bool,
-}
+pub use pebble_core::observe::Element;
 
 pub trait Elements {
     /// The front window's buttons, links and fields, in screen order.

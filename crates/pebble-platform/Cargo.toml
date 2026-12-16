@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+pebble-core = { path = "../pebble-core" }
 serde = { version = "1", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
