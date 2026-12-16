@@ -31,6 +31,8 @@ pub struct AppRef {
 pub trait FrontApp {
     fn front(&self) -> Option<AppRef>;
     fn activate(&self, app: &AppRef) -> bool;
+    /// The running app that would open `url`, such as the default browser. None if not running.
+    fn browser_for(&self, url: &str) -> Option<AppRef>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
