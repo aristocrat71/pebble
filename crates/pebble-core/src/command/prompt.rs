@@ -8,8 +8,8 @@ press KEY               press a key or a combination, such as enter or cmd+t
 press #N                press element N of the element list
 type #N "text"          type text into element N of the element list
 scroll DIRECTION N      scroll up, down, left or right by N lines
-open app NAME           open an app or bring it to the front
-open url URL            open a web address in the browser
+open app NAME           open a Mac app or bring it to the front
+open url URL            open a website, such as YouTube, in the browser
 wait MS                 wait MS milliseconds, at most 10000
 done                    the request is complete
 
