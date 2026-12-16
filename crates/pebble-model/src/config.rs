@@ -18,7 +18,8 @@ impl Default for ModelConfig {
     fn default() -> Self {
         Self {
             base_url: "http://127.0.0.1:11434/v1".into(),
-            model: "qwen3.5:4b".into(),
+            // The llama.cpp build: Ollama 0.40's MLX build gains about 50 MB per request.
+            model: "qwen3.5:4b-q4_K_M".into(),
             timeout_secs: 120,
             thinking: false,
         }
