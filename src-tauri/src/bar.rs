@@ -7,6 +7,25 @@ use tauri_nspanel::ManagerExt;
 use crate::agent;
 use crate::shell::Shell;
 
+/// Opens the bar, or closes it if it is already open. Must run on the main thread.
+pub fn toggle(app: &AppHandle) {
+    let open = app
+        .get_webview_panel("bar")
+        .is_ok_and(|bar| bar.is_visible());
+    if open {
+        close(app);
+    } else {
+        self::open(app);
+    }
+}
+
+fn close(app: &AppHandle) {
+    if let Ok(bar) = app.get_webview_panel("bar") {
+        bar.hide();
+    }
+    restore_focus(&app.state::<Shell>());
+}
+
 pub fn open(app: &AppHandle) {
     let shell = app.state::<Shell>();
     let front = MacFrontApp.front();
@@ -23,11 +42,8 @@ pub fn open(app: &AppHandle) {
 
 /// Enter sends `Some(text)` and Esc sends `None`. Either way the bar closes.
 #[tauri::command]
-pub fn submit_text(app: AppHandle, shell: tauri::State<Shell>, text: Option<String>) {
-    if let Ok(bar) = app.get_webview_panel("bar") {
-        bar.hide();
-    }
-    restore_focus(&shell);
+pub fn submit_text(app: AppHandle, text: Option<String>) {
+    close(&app);
     if let Some(text) = text {
         let input = agent::Input {
             kind: InputKind::Typed,

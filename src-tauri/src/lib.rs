@@ -46,7 +46,7 @@ fn on_key(app: &AppHandle, key: HotKey) {
         // Keys arrive on the tap's thread, and AppKit windows may only change on the main one.
         HotKey::OpenTextBar => {
             let handle = app.clone();
-            let _ = app.run_on_main_thread(move || bar::open(&handle));
+            let _ = app.run_on_main_thread(move || bar::toggle(&handle));
         }
         HotKey::Escape => {
             if shell.run.escape() {
