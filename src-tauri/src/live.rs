@@ -1,0 +1,187 @@
+use std::thread::sleep;
+use std::time::Duration;
+
+use pebble_core::command::{Command, Direction, closest_app, tab_matches, to_screen};
+use pebble_core::gate::Context;
+use pebble_core::runner::Hands;
+use pebble_platform::macos::{MacElements, MacFrontApp, MacInput, MacInspect};
+use pebble_platform::{AppRef, Element, Elements, FrontApp, Input, Inspect};
+
+/// Live executor: sends real input to the app the run is working in.
+pub struct LiveHands {
+    /// The app the run acts on. Opening an app or a URL moves it to the new front app.
+    target: Option<AppRef>,
+    /// The numbered list the model saw. `#N` is `elements[N - 1]`.
+    elements: Vec<Element>,
+}
+
+impl LiveHands {
+    pub fn new(target: Option<AppRef>) -> Self {
+        Self {
+            target,
+            elements: Vec::new(),
+        }
+    }
+
+    pub fn target(&self) -> Option<&AppRef> {
+        self.target.as_ref()
+    }
+
+    /// The list the model saw this turn, which `#N` refers to.
+    pub fn set_elements(&mut self, elements: Vec<Element>) {
+        self.elements = elements;
+    }
+
+    fn element(&self, n: u32) -> Result<(i32, Element), String> {
+        let el = self
+            .elements
+            .get(n as usize - 1)
+            .ok_or(format!("there is no element #{n}"))?;
+        let pid = self.target.as_ref().ok_or("no target app")?.pid;
+        Ok((pid, el.clone()))
+    }
+
+    /// For elements that have no press action or refuse focus.
+    fn click_center(el: &Element) -> Result<(), String> {
+        MacInput.click(el.x + el.w / 2.0, el.y + el.h / 2.0)
+    }
+
+    /// Brings the target app to the front before Pebble acts on the screen.
+    fn bring_target_front(&self) {
+        let Some(target) = &self.target else { return };
+        if MacFrontApp.front().as_ref() != Some(target) && MacFrontApp.activate(target) {
+            sleep(Duration::from_millis(300));
+        }
+    }
+
+    fn point(x: u32, y: u32) -> Result<(f64, f64), String> {
+        let (w, h) = MacInput.screen_size();
+        to_screen(x, y, w, h).ok_or_else(|| format!("({x}, {y}) is outside the screenshot"))
+    }
+
+    /// Switches to an open tab of the site, in the browser that would open `url`.
+    /// False if there is none, so the caller opens a new tab instead.
+    fn switch_to_tab(url: &str) -> bool {
+        let Some(browser) = MacFrontApp.browser_for(url) else {
+            return false;
+        };
+        let tab = MacElements.list(browser.pid).into_iter().find(|e| {
+            matches!(e.role.as_str(), "AXRadioButton" | "AXTab") && tab_matches(&e.label, url)
+        });
+        let Some(tab) = tab else { return false };
+        MacFrontApp.activate(&browser);
+        MacElements.press(browser.pid, &tab).is_ok()
+    }
+
+    fn follow_new_front(&mut self) {
+        sleep(Duration::from_millis(800));
+        self.target = MacFrontApp.front();
+    }
+}
+
+fn acts_on_screen(cmd: &Command) -> bool {
+    matches!(
+        cmd,
+        Command::Click { .. }
+            | Command::Drag { .. }
+            | Command::Type { .. }
+            | Command::Press { .. }
+            | Command::Scroll { .. }
+            | Command::PressElement { .. }
+            | Command::TypeElement { .. }
+    )
+}
+
+impl Hands for LiveHands {
+    fn context(&mut self, cmd: &Command) -> Context {
+        if acts_on_screen(cmd) {
+            self.bring_target_front();
+        }
+        let front = MacFrontApp.front();
+        let label = match cmd {
+            Command::Click { x, y } => Self::point(*x, *y)
+                .ok()
+                .and_then(|(sx, sy)| MacInspect.label_at(sx, sy)),
+            Command::PressElement { n } | Command::TypeElement { n, .. } => {
+                self.element(*n).ok().map(|(_, e)| e.label)
+            }
+            _ => None,
+        };
+        let secure_element = match cmd {
+            Command::TypeElement { n, .. } => self.element(*n).is_ok_and(|(_, e)| e.secure),
+            _ => false,
+        };
+        Context {
+            app: front.as_ref().map(|a| a.name.clone()).unwrap_or_default(),
+            window: front
+                .as_ref()
+                .map(|a| MacInspect.window_title(a.pid))
+                .unwrap_or_default(),
+            label,
+            secure_field: secure_element
+                || (matches!(cmd, Command::Type { .. }) && MacInspect.focused_is_secure()),
+        }
+    }
+
+    fn execute(&mut self, cmd: &Command) -> Result<(), String> {
+        if acts_on_screen(cmd) {
+            self.bring_target_front();
+        }
+        match cmd {
+            Command::Click { x, y } => {
+                let (sx, sy) = Self::point(*x, *y)?;
+                MacInput.click(sx, sy)
+            }
+            Command::Drag { x1, y1, x2, y2 } => {
+                MacInput.drag(Self::point(*x1, *y1)?, Self::point(*x2, *y2)?)
+            }
+            Command::Type { text } => MacInput.type_text(text),
+            Command::Press { keys } => MacInput.press(keys),
+            Command::Scroll { direction, amount } => {
+                let n = *amount as i32;
+                match direction {
+                    Direction::Up => MacInput.scroll(0, n),
+                    Direction::Down => MacInput.scroll(0, -n),
+                    Direction::Left => MacInput.scroll(n, 0),
+                    Direction::Right => MacInput.scroll(-n, 0),
+                }
+            }
+            Command::OpenApp { name } => {
+                let installed = MacInput.installed_apps();
+                let name = closest_app(name, &installed).ok_or_else(|| {
+                    format!("no app is named {name:?}; for a website, use open url")
+                })?;
+                MacInput.open_app(name)?;
+                self.follow_new_front();
+                Ok(())
+            }
+            Command::OpenUrl { url } => {
+                if !Self::switch_to_tab(url) {
+                    MacInput.open_url(url)?;
+                }
+                self.follow_new_front();
+                Ok(())
+            }
+            Command::PressElement { n } => {
+                let (pid, el) = self.element(*n)?;
+                match MacElements.press(pid, &el) {
+                    Err(e) if e.starts_with("AXPress failed") => Self::click_center(&el),
+                    other => other,
+                }
+            }
+            Command::TypeElement { n, text } => {
+                let (pid, el) = self.element(*n)?;
+                match MacElements.focus(pid, &el) {
+                    Err(e) if e.starts_with("could not focus") => Self::click_center(&el)?,
+                    other => other?,
+                }
+                MacInput.type_text(text)
+            }
+            Command::Wait { .. } | Command::Done => Ok(()),
+        }
+    }
+
+    fn release_all(&mut self) {
+        MacInput.release_all();
+    }
+}

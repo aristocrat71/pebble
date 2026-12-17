@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html>
+<body style="margin:0;background:transparent">
+  <input id="bar" autofocus placeholder="Type a request"
+    style="box-sizing:border-box;width:100%;height:56px;border:2px solid #000;background:#fff;font:18px monospace;padding:0 12px">
+  <script>
+    const bar = document.getElementById("bar");
+    bar.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") window.__TAURI__.core.invoke("submit", { text: bar.value });
+      if (e.key === "Escape") window.__TAURI__.core.invoke("submit", { text: null });
+    });
+  </script>
+</body>
+</html>

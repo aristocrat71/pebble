@@ -1,0 +1,10 @@
+[package]
+name = "pebble-speech"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# Same pin as Odyn used: the newest release that was more than 7 days old. Builds C++ with CMake.
+transcribe-cpp = "=0.5.1"
+cpal = "0.18.2"

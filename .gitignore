@@ -8,3 +8,13 @@ node_modules
 !.env.example
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Working docs, kept local
+/CLAUDE.md
+/implementation.md
+/NOTES.md
+/TESTING.md
+/learning-progress.md
+
+# Rust build output
+/target/

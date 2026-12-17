@@ -1,8 +1,8 @@
 [package]
 name = "pebble"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Local voice and screen assistant"
+authors = ["mitul"]
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -18,16 +18,12 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
+tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
+tauri-nspanel = "2.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-
-
-# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
-[profile.release]
-codegen-units = 1
-lto = true
-opt-level = 3
-panic = "abort"
-strip = true
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+pebble-core = { path = "../crates/pebble-core" }
+pebble-platform = { path = "../crates/pebble-platform" }
+pebble-model = { path = "../crates/pebble-model" }
+pebble-speech = { path = "../crates/pebble-speech" }

@@ -1,0 +1,150 @@
+use std::time::{Duration, Instant};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use reqwest::redirect::Policy;
+use serde::Serialize;
+use serde_json::{Value, json};
+use url::Url;
+
+use crate::{ModelConfig, ModelError, check_local};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Message {
+    pub role: String,
+    /// A string, or a list of text and image parts.
+    pub content: Value,
+}
+
+impl Message {
+    pub fn new(role: &str, content: &str) -> Self {
+        Self {
+            role: role.into(),
+            content: json!(content),
+        }
+    }
+
+    /// Text with one JPEG image, as a base64 data URL.
+    pub fn with_image(role: &str, text: &str, jpeg: &[u8]) -> Self {
+        let url = format!("data:image/jpeg;base64,{}", BASE64.encode(jpeg));
+        let content = json!([
+            { "type": "text", "text": text },
+            { "type": "image_url", "image_url": { "url": url } },
+        ]);
+        Self {
+            role: role.into(),
+            content,
+        }
+    }
+}
+
+/// The body with every image data URL replaced by `name`, for the trace.
+pub fn without_images(body: &Value, name: &str) -> Value {
+    match body {
+        Value::String(s) if s.starts_with("data:image/") => json!(name),
+        Value::Array(items) => {
+            Value::Array(items.iter().map(|v| without_images(v, name)).collect())
+        }
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (k.clone(), without_images(v, name)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reply {
+    pub text: String,
+    pub prompt_tokens: Option<u64>,
+    pub reply_tokens: Option<u64>,
+    pub ms: u64,
+}
+
+pub struct ModelClient {
+    endpoint: Url,
+    model: String,
+    thinking: bool,
+    http: reqwest::Client,
+}
+
+impl ModelClient {
+    pub fn new(config: &ModelConfig) -> Result<Self, ModelError> {
+        check_local(&config.base_url)?;
+        let endpoint = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
+        let endpoint = check_local(&endpoint)?;
+        // No proxy and no redirects: a system proxy or a redirect could send the
+        // request off this machine.
+        let http = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(Policy::none())
+            .connect_timeout(Duration::from_secs(2))
+            .timeout(Duration::from_secs(config.timeout_secs))
+            .build()
+            .map_err(|e| ModelError::ServerDown(e.to_string()))?;
+        Ok(Self {
+            endpoint,
+            model: config.model.clone(),
+            thinking: config.thinking,
+            http,
+        })
+    }
+
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+
+    /// The request body, built separately so the trace can record exactly what is sent.
+    pub fn body(&self, messages: &[Message]) -> Value {
+        // Temperature 0: the same screen and request should give the same commands.
+        let mut body = json!({
+            "model": self.model,
+            "messages": messages,
+            "stream": false,
+            "temperature": 0,
+        });
+        if !self.thinking {
+            body["reasoning_effort"] = json!("none");
+        }
+        body
+    }
+
+    pub async fn chat(&self, body: &Value) -> Result<Reply, ModelError> {
+        let start = Instant::now();
+        let resp = self
+            .http
+            .post(self.endpoint.clone())
+            .json(body)
+            .send()
+            .await
+            .map_err(classify)?;
+        let status = resp.status();
+        let text = resp.text().await.map_err(classify)?;
+        if !status.is_success() {
+            return Err(ModelError::Http(status.as_u16(), text));
+        }
+        parse_reply(&text, start.elapsed())
+    }
+}
+
+fn classify(e: reqwest::Error) -> ModelError {
+    if e.is_timeout() {
+        ModelError::Timeout
+    } else {
+        ModelError::ServerDown(e.to_string())
+    }
+}
+
+pub fn parse_reply(text: &str, elapsed: Duration) -> Result<Reply, ModelError> {
+    let v: Value = serde_json::from_str(text).map_err(|e| ModelError::BadReply(e.to_string()))?;
+    let content = v["choices"][0]["message"]["content"]
+        .as_str()
+        .ok_or_else(|| ModelError::BadReply("no choices[0].message.content".into()))?;
+    Ok(Reply {
+        text: content.to_string(),
+        prompt_tokens: v["usage"]["prompt_tokens"].as_u64(),
+        reply_tokens: v["usage"]["completion_tokens"].as_u64(),
+        ms: elapsed.as_millis() as u64,
+    })
+}

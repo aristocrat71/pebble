@@ -1,14 +1,147 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+mod agent;
+mod bar;
+mod control;
+mod live;
+mod screen;
+mod settings;
+mod setup;
+mod shell;
+mod trail;
+mod voice;
+mod windows;
+
+use pebble_core::State;
+use pebble_core::runner::Answer;
+use pebble_core::trace::prune;
+use pebble_platform::macos::MacKeys;
+use pebble_platform::{GlobalKeys, HotKey};
+use shell::Shell;
+use std::sync::atomic::Ordering;
+
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{App, AppHandle, Manager};
+
 #[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
+fn current_state(shell: tauri::State<Shell>) -> State {
+    shell.state()
+}
+
+fn on_key(app: &AppHandle, key: HotKey) {
+    let shell = app.state::<Shell>();
+    match key {
+        // The avatar changes first, before any other work for the key starts.
+        HotKey::ToggleListening if shell.state() == State::Asking => {
+            shell.run.answer(Answer::Yes);
+        }
+        HotKey::ToggleListening => {
+            let before = shell.state();
+            let after = before.on_listen_key();
+            shell.set_state(app, after);
+            match (before, after) {
+                (_, State::Listening) => voice::start(app),
+                (State::Listening, _) => voice::finish(app),
+                _ => {}
+            }
+        }
+        // Keys arrive on the tap's thread, and AppKit windows may only change on the main one.
+        HotKey::OpenTextBar => {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || bar::toggle(&handle));
+        }
+        HotKey::Escape => {
+            if shell.run.escape() {
+                shell.info("stop key pressed");
+            }
+        }
+        HotKey::UserInput => shell.run.user_moved(),
+    }
+}
+
+fn start_keys(app: &AppHandle) {
+    let handle = app.clone();
+    let shell = app.state::<Shell>();
+    match MacKeys.start(Box::new(move |key| on_key(&handle, key))) {
+        // Live mode needs this: without the tap there is no Esc-twice stop key.
+        Ok(()) => shell.keys_ok.store(true, Ordering::SeqCst),
+        Err(e) => shell.error(&format!("global keys not started: {e}")),
+    }
+}
+
+fn make_tray(app: &App) -> tauri::Result<()> {
+    let bar = MenuItem::with_id(app, "bar", "Open text bar", true, None::<&str>)?;
+    let perms = MenuItem::with_id(app, "setup", "Permissions…", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Pebble", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&bar, &perms, &quit])?;
+    TrayIconBuilder::new()
+        .icon(app.default_window_icon().expect("app icon").clone())
+        .menu(&menu)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "bar" => bar::open(app),
+            "setup" => setup::show(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .build(app)?;
+    Ok(())
+}
+
+fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
+    app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    let shell = Shell::new(&app.path().home_dir()?);
+    shell.info("pebble started");
+    if let Err(e) = prune(&shell.runs, &shell.limits, chrono::Utc::now()) {
+        shell.error(&format!("prune failed: {e}"));
+    }
+    app.manage(voice::Voice::new(&shell.settings.speech_model));
+    app.manage(shell);
+    let handle = app.handle().clone();
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        handle.state::<Shell>().error(&format!("panic: {info}"));
+        default_hook(info);
+    }));
+    make_tray(app)?;
+    windows::make_panels(app)?;
+    windows::follow_cursor(app.handle().clone());
+    if trail::wanted() {
+        trail::open(app.handle())?;
+        app.state::<Shell>().info("debug trail on");
+    }
+    start_keys(app.handle());
+    voice::warm(app.handle());
+    setup::show_if_needed(app.handle());
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        // Tauri activates the app at launch by default, which steals the front.
+        .activate_ignoring_other_apps(false)
+        .plugin(tauri_nspanel::init())
+        .invoke_handler(tauri::generate_handler![
+            current_state,
+            bar::submit_text,
+            setup::permissions,
+            setup::grant_permission,
+            setup::close_setup
+        ])
+        .setup(setup)
+        .on_window_event(|window, event| {
+            // Hide the permission window instead of closing it, so the tray can reopen it.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "setup" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                voice::unload(app);
+            }
+        });
 }
