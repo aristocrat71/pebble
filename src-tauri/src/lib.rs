@@ -6,6 +6,7 @@ mod screen;
 mod settings;
 mod setup;
 mod shell;
+mod trail;
 mod voice;
 mod windows;
 
@@ -103,6 +104,10 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     make_tray(app)?;
     windows::make_panels(app)?;
     windows::follow_cursor(app.handle().clone());
+    if trail::wanted() {
+        trail::open(app.handle())?;
+        app.state::<Shell>().info("debug trail on");
+    }
     start_keys(app.handle());
     voice::warm(app.handle());
     setup::show_if_needed(app.handle());

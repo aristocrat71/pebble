@@ -5,7 +5,8 @@
   "windows": [
     "avatar",
     "bar",
-    "setup"
+    "setup",
+    "trail"
   ],
   "permissions": [
     "core:default"

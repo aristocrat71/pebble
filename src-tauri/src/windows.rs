@@ -10,6 +10,12 @@ tauri_panel! {
             is_floating_panel: true
         }
     })
+    panel!(OverlayPanel {
+        config: {
+            can_become_key_window: false,
+            is_floating_panel: true
+        }
+    })
     panel!(AvatarPanel {
         config: {
             can_become_key_window: false,
@@ -46,6 +52,24 @@ pub fn make_panels(app: &App) -> tauri::Result<()> {
         .map_err(err)?;
     avatar.set_collection_behavior(behavior);
     avatar.order_front_regardless();
+    Ok(())
+}
+
+/// Makes a click-through panel that floats over every app and never takes the front.
+pub fn make_overlay(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    window.set_ignore_cursor_events(true)?;
+    let panel = window.to_panel::<OverlayPanel>()?;
+    panel.set_level(PanelLevel::Status.value());
+    panel
+        .set_style_mask(StyleMask::empty().nonactivating_panel().into())
+        .map_err(err)?;
+    panel.set_collection_behavior(
+        CollectionBehavior::new()
+            .can_join_all_spaces()
+            .full_screen_auxiliary()
+            .into(),
+    );
+    panel.order_front_regardless();
     Ok(())
 }
 

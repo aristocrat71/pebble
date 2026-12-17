@@ -46,6 +46,9 @@ pub async fn run(app: AppHandle, input: Input) {
 fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
     let shell = app.state::<Shell>();
     let mut run = Run::start(&shell.runs, &shell.limits, Utc::now())?;
+    if crate::trail::wanted() {
+        run.watch(crate::trail::watcher(app));
+    }
     run.log(Event::InputReceived {
         kind: input.kind,
         text: input.text.clone(),
