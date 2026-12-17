@@ -136,6 +136,11 @@ impl Dialect {
         }
     }
 
+    /// Models trained on their own format expect the screenshot before the text.
+    pub fn image_first(self) -> bool {
+        self != Dialect::Pebble
+    }
+
     /// The `tools` field of the request, for the dialects that declare tools.
     pub fn tools(self) -> Option<serde_json::Value> {
         (self == Dialect::Tools).then(super::tools::tool_list)

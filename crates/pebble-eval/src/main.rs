@@ -92,7 +92,7 @@ async fn run(args: &[String]) -> Result<(), String> {
         let prompt = dialect.turn(&case.request, &case.history, &case.listing());
         let body = client.body(&[
             Message::new("system", dialect.system_prompt()),
-            Message::with_image("user", &prompt, &jpeg),
+            Message::image_message("user", &prompt, &jpeg, dialect.image_first()),
         ]);
         let reply = client.chat(&body).await.map_err(|e| e.to_string())?;
         let ms = ms + reply.ms;

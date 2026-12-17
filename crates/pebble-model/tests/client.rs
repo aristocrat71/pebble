@@ -142,3 +142,12 @@ fn only_the_tools_dialect_sends_tools() {
     assert!(client.body(&msgs)["tools"].is_array());
     assert!(client.question_body(&msgs).get("tools").is_none());
 }
+
+#[test]
+fn the_image_can_come_first() {
+    let m = Message::image_message("user", "Task: x", &[1, 2], true);
+    assert_eq!(m.content[0]["type"], "image_url");
+    assert_eq!(m.content[1]["text"], "Task: x");
+    let m = Message::with_image("user", "Task: x", &[1, 2]);
+    assert_eq!(m.content[0]["type"], "text");
+}

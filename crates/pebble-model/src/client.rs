@@ -26,11 +26,19 @@ impl Message {
 
     /// Text with one JPEG image, as a base64 data URL.
     pub fn with_image(role: &str, text: &str, jpeg: &[u8]) -> Self {
+        Self::image_message(role, text, jpeg, false)
+    }
+
+    /// Text and one JPEG image, the image first when `image_first`. Holo3.1 answers
+    /// in prose, not tool calls, when the text comes first.
+    pub fn image_message(role: &str, text: &str, jpeg: &[u8], image_first: bool) -> Self {
         let url = format!("data:image/jpeg;base64,{}", BASE64.encode(jpeg));
-        let content = json!([
-            { "type": "text", "text": text },
-            { "type": "image_url", "image_url": { "url": url } },
-        ]);
+        let text = json!({ "type": "text", "text": text });
+        let image = json!({ "type": "image_url", "image_url": { "url": url } });
+        let content = match image_first {
+            true => json!([image, text]),
+            false => json!([text, image]),
+        };
         Self {
             role: role.into(),
             content,

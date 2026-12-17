@@ -108,7 +108,7 @@ fn turns(
                 }
                 let prompt = dialect.turn(request, &history.text(), &s.listing);
                 (
-                    Message::with_image("user", &prompt, &s.jpeg),
+                    Message::image_message("user", &prompt, &s.jpeg, dialect.image_first()),
                     s.frame,
                     s.elements,
                 )
