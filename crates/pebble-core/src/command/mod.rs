@@ -5,6 +5,7 @@ mod apps;
 mod coords;
 mod dry_run;
 mod keys;
+mod mage;
 mod prompt;
 mod url;
 
@@ -12,6 +13,7 @@ pub use apps::closest_app;
 pub use coords::{from_screen, to_screen};
 pub use dry_run::describe;
 pub use keys::parse_keys;
+pub use mage::{Dialect, MAGE_SYSTEM_PROMPT, mage_turn, parse_mage};
 pub use prompt::SYSTEM_PROMPT;
 pub use url::{parse_url, tab_matches};
 
