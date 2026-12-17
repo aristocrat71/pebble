@@ -249,6 +249,22 @@ fn tabs_match_their_site_by_title() {
     assert!(!tab_matches("anything", "http://localhost:3000/"));
 }
 
+#[test]
+fn type_also_takes_the_element_last() {
+    let want = Command::TypeElement {
+        n: 16,
+        text: "is it lazy ?".into(),
+    };
+    assert_eq!(one(r#"type "is it lazy ?" #16"#), want);
+    // A # inside the quotes is text, not an element.
+    assert_eq!(
+        one(r#"type "issue #16""#),
+        Command::Type {
+            text: "issue #16".into()
+        }
+    );
+    bad(r#"type "x" #0"#);
+}
 
 #[test]
 fn drag_parses_two_points() {

@@ -196,6 +196,16 @@ fn drag(rest: &str) -> Result<Command, String> {
 }
 
 fn type_text(rest: &str) -> Result<Command, String> {
+    // Small models also write the element last: type "text" #N.
+    if let Some((text, n)) = rest.rsplit_once(char::is_whitespace) {
+        let digits = n.strip_prefix('#').unwrap_or_default();
+        if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) {
+            return Ok(Command::TypeElement {
+                n: element(n)?,
+                text: quoted(text.trim())?,
+            });
+        }
+    }
     quoted(rest).map(|text| Command::Type { text })
 }
 
