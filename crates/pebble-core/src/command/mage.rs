@@ -19,8 +19,12 @@ pub fn mage_turn(request: &str, history: &str) -> String {
     )
 }
 
-/// Reads every tool call in the reply. One Pebble line comes from each call.
 pub fn parse_mage(reply: &str) -> Parsed {
+    each_call(reply, to_line)
+}
+
+/// Reads every `<tool_call>` JSON block in the reply. `to_line` turns one into a Pebble line.
+pub(super) fn each_call(reply: &str, to_line: fn(&Value) -> Result<String, String>) -> Parsed {
     let mut out = Parsed::default();
     for call in reply.split("<tool_call>").skip(1) {
         let json = call.split("</tool_call>").next().unwrap_or_default().trim();
@@ -102,6 +106,8 @@ pub enum Dialect {
     #[default]
     Pebble,
     Mage,
+    /// Pebble's commands declared as tools, for models trained on function calling.
+    Tools,
 }
 
 impl Dialect {
@@ -109,6 +115,7 @@ impl Dialect {
         match self {
             Dialect::Pebble => super::SYSTEM_PROMPT,
             Dialect::Mage => MAGE_SYSTEM_PROMPT,
+            Dialect::Tools => super::tools::TOOLS_SYSTEM_PROMPT,
         }
     }
 
@@ -117,6 +124,7 @@ impl Dialect {
         match self {
             Dialect::Pebble => crate::agent::turn_prompt(request, history, listing),
             Dialect::Mage => mage_turn(request, history),
+            Dialect::Tools => crate::agent::tools_turn(request, history, listing),
         }
     }
 
@@ -124,6 +132,12 @@ impl Dialect {
         match self {
             Dialect::Pebble => super::parse(reply),
             Dialect::Mage => parse_mage(reply),
+            Dialect::Tools => super::tools::parse_tools(reply),
         }
+    }
+
+    /// The `tools` field of the request, for the dialects that declare tools.
+    pub fn tools(self) -> Option<serde_json::Value> {
+        (self == Dialect::Tools).then(super::tools::tool_list)
     }
 }

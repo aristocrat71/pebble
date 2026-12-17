@@ -104,6 +104,13 @@ pub fn says_yes(reply: &str) -> bool {
     reply == "yes" || reply.starts_with("yes.") || reply.starts_with("yes,")
 }
 
+/// The user message for a model that answers with tool calls.
+pub fn tools_turn(request: &str, history: &str, listing: &str) -> String {
+    format!(
+        "Request: {request}\n\nSteps so far (ok means the command ran, not that it worked):\n{history}\n\n{listing}\nCall tools for the next steps. Call done alone if the request is complete."
+    )
+}
+
 /// Counts turns and decides when the loop must end.
 #[derive(Debug, Default)]
 pub struct Turns {
