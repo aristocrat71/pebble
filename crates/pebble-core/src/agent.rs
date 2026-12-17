@@ -1,5 +1,7 @@
 //! The parts of the agent loop that need no OS: the history, each turn's prompt, and when to stop.
 
+use crate::command::{Command, parse_line};
+use crate::observe::Element;
 use crate::trace::Event;
 
 /// At most this many turns. A turn is one model call and the batch it returns.
@@ -12,18 +14,42 @@ const MAX_LINE: usize = 160;
 #[derive(Debug, Default, Clone)]
 pub struct History {
     lines: Vec<String>,
+    /// The list the current turn's #N refer to. Later turns never see that list again.
+    elements: Vec<Element>,
 }
 
 impl History {
+    /// Sets the element list that this turn's commands use, to name what #N was.
+    pub fn set_elements(&mut self, elements: Vec<Element>) {
+        self.elements = elements;
+    }
+
+    /// `press #93` alone means nothing once the list is gone: add `(Button "Pause")`.
+    fn named(&self, command: &str) -> String {
+        let n = match parse_line(command) {
+            Some(Ok(Command::PressElement { n } | Command::TypeElement { n, .. })) => n,
+            _ => return command.to_string(),
+        };
+        match self.elements.get(n as usize - 1) {
+            Some(e) => format!(
+                "{command} ({} {:?})",
+                e.role.trim_start_matches("AX"),
+                e.label
+            ),
+            None => command.to_string(),
+        }
+    }
+
     /// Adds a line for the events the model must hear about. Ignores the rest.
     pub fn record(&mut self, turn: u32, event: &Event) {
         let line = match event {
             Event::ExecutionResult {
                 command, ok: true, ..
-            } => format!("{command} -> ok"),
+            } => format!("{} -> ok", self.named(command)),
             Event::ExecutionResult { command, error, .. } => {
                 format!(
-                    "{command} -> failed: {}",
+                    "{} -> failed: {}",
+                    self.named(command),
                     error.as_deref().unwrap_or("unknown error")
                 )
             }

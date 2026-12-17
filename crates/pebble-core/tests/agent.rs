@@ -90,3 +90,30 @@ fn the_done_question_has_the_request_and_steps() {
     assert!(q.contains("turn 1: press #7 -> ok"));
     assert!(q.ends_with("Answer yes or no."));
 }
+
+#[test]
+fn history_names_the_element_a_command_used() {
+    let pause = pebble_core::observe::Element {
+        role: "AXButton".into(),
+        label: "Pause".into(),
+        value: None,
+        x: 0.0,
+        y: 0.0,
+        w: 10.0,
+        h: 10.0,
+        secure: false,
+        selected: false,
+        focused: false,
+    };
+    let mut h = History::default();
+    h.set_elements(vec![pause]);
+    h.record(1, &result("press #1", None));
+    h.record(1, &result("press #2", Some("there is no element #2")));
+    h.record(1, &result("press enter", None));
+    assert_eq!(
+        h.text(),
+        "turn 1: press #1 (Button \"Pause\") -> ok\n\
+         turn 1: press #2 -> failed: there is no element #2\n\
+         turn 1: press enter -> ok"
+    );
+}
