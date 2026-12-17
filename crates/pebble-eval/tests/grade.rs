@@ -111,3 +111,16 @@ fn a_drag_passes_when_both_ends_are_in_the_area() {
     assert!(!passes(&c, "drag 120 110 120 110"));
     assert!(!passes(&c, "click 200 200"));
 }
+
+#[test]
+fn the_check_runs_only_after_a_turn_where_something_ran() {
+    use pebble_eval::last_turn_ran;
+    assert!(!last_turn_ran("none yet"));
+    assert!(last_turn_ran("turn 1: press #1 -> ok"));
+    assert!(!last_turn_ran(
+        "turn 1: open app Firefox -> ok\nturn 2: open app YouTube -> failed: no app"
+    ));
+    assert!(last_turn_ran(
+        "turn 2: press #3 -> failed: gone\nturn 2: press enter -> ok"
+    ));
+}

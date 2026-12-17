@@ -60,9 +60,9 @@ async fn run(args: &[String]) -> Result<(), String> {
             continue;
         }
         let jpeg = std::fs::read(dir.join("frame.jpg")).map_err(|e| e.to_string())?;
-        // Pebble asks the done question first once something ran, so the eval does too.
+        // Pebble asks the done question first if the last turn ran a command, so the eval does too.
         let mut ms = 0;
-        if !matches!(case.history.as_str(), "" | "none yet") {
+        if pebble_eval::last_turn_ran(&case.history) {
             let question = done_question(&case.request, &case.history);
             let mut body = client.body(&[Message::with_image("user", &question, &jpeg)]);
             body["max_tokens"] = 3.into();
