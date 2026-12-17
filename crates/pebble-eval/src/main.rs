@@ -130,10 +130,15 @@ fn add(run: &str, step: &str, id: &str, expect: &str) -> Result<(), String> {
         .to_string();
     let seen = at("observation")
         .ok_or("this turn has no observation: the trace is older than the eval tool")?;
-    let user = at("model_request").ok_or("no model request at that step")?["body"]["messages"][1]["content"][0]["text"]
-        .as_str().unwrap_or_default().to_string();
+    // A turn ended by the completion check has no model request, only the check's question.
+    let user = match at("model_request") {
+        Some(r) => &r["body"]["messages"][1]["content"][0]["text"],
+        None => &at("done_check").ok_or("no model request at that step")?["question"],
+    };
     let history = user
-        .split_once("):\n")
+        .as_str()
+        .and_then(|t| t.split_once("Steps so far"))
+        .and_then(|(_, rest)| rest.split_once('\n'))
         .and_then(|(_, rest)| rest.split_once("\n\n"))
         .map(|(h, _)| h.to_string())
         .ok_or("cannot find the history in the request")?;
