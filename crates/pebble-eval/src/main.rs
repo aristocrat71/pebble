@@ -6,8 +6,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use pebble_core::agent::turn_prompt;
-use pebble_core::command::{SYSTEM_PROMPT, parse};
+use pebble_core::agent::{done_question, says_yes, turn_prompt};
+use pebble_core::command::{Command, SYSTEM_PROMPT, parse};
 use pebble_eval::{Case, Expect};
 use pebble_model::{Message, ModelClient, ModelConfig};
 use serde_json::{Value, json};
@@ -60,28 +60,32 @@ async fn run(args: &[String]) -> Result<(), String> {
             continue;
         }
         let jpeg = std::fs::read(dir.join("frame.jpg")).map_err(|e| e.to_string())?;
+        // Pebble asks the done question first once something ran, so the eval does too.
+        let mut ms = 0;
+        if !matches!(case.history.as_str(), "" | "none yet") {
+            let question = done_question(&case.request, &case.history);
+            let mut body = client.body(&[Message::with_image("user", &question, &jpeg)]);
+            body["max_tokens"] = 3.into();
+            let check = client.chat(&body).await.map_err(|e| e.to_string())?;
+            ms = check.ms;
+            if says_yes(&check.text) {
+                let ok = case.passes(Some(&Command::Done));
+                report(&mut results, &case.id, ok, "done (check)", ms);
+                (passed, total, ms_sum) = (passed + ok as u32, total + 1, ms_sum + ms);
+                continue;
+            }
+        }
         let prompt = turn_prompt(&case.request, &case.history, &case.listing());
         let body = client.body(&[
             Message::new("system", SYSTEM_PROMPT),
             Message::with_image("user", &prompt, &jpeg),
         ]);
         let reply = client.chat(&body).await.map_err(|e| e.to_string())?;
+        let ms = ms + reply.ms;
         let parsed = parse(&reply.text);
         let ok = case.passes(parsed.commands.first().map(|(_, c)| c));
-        let first = parsed
-            .commands
-            .first()
-            .map(|(l, _)| l.as_str())
-            .unwrap_or("(no command)");
-        println!(
-            "{} {:5.1}s  {:<32} {first}",
-            if ok { "PASS" } else { "FAIL" },
-            reply.ms as f64 / 1000.0,
-            case.id
-        );
-        (passed, total, ms_sum) = (passed + ok as u32, total + 1, ms_sum + reply.ms);
-        let line = json!({ "id": case.id, "pass": ok, "reply": reply.text, "ms": reply.ms });
-        results.push_str(&format!("{line}\n"));
+        report(&mut results, &case.id, ok, &reply.text, ms);
+        (passed, total, ms_sum) = (passed + ok as u32, total + 1, ms_sum + ms);
     }
     if total == 0 {
         return Err("no case matched".into());
@@ -157,4 +161,13 @@ fn add(run: &str, step: &str, id: &str, expect: &str) -> Result<(), String> {
     std::fs::write(dir.join("case.json"), text).map_err(|e| e.to_string())?;
     println!("added {}", dir.display());
     Ok(())
+}
+
+/// Prints one case's line and keeps its result for the results file.
+fn report(results: &mut String, id: &str, ok: bool, reply: &str, ms: u64) {
+    let first = reply.lines().next().unwrap_or("(no command)");
+    let verdict = if ok { "PASS" } else { "FAIL" };
+    println!("{verdict} {:5.1}s  {id:<32} {first}", ms as f64 / 1000.0);
+    let line = json!({ "id": id, "pass": ok, "reply": reply, "ms": ms });
+    results.push_str(&format!("{line}\n"));
 }
