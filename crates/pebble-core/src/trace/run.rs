@@ -19,6 +19,7 @@ pub struct Run {
     pub(super) frame_bytes: u64,
     run_bytes: u64,
     capped: bool,
+    watcher: Option<Box<dyn FnMut(&Event) + Send>>,
 }
 
 /// Folder name and run id for a run that starts at `t`.
@@ -52,6 +53,7 @@ impl Run {
                         frame_bytes: limits.frame_bytes,
                         run_bytes: limits.run_bytes,
                         capped: false,
+                        watcher: None,
                     };
                     run.log(Event::RunStarted)?;
                     return Ok(run);
@@ -92,8 +94,16 @@ impl Run {
         self.bytes + n <= self.run_bytes
     }
 
+    /// Shows every event that is logged from now on to `watcher`, such as a debug view.
+    pub fn watch(&mut self, watcher: impl FnMut(&Event) + Send + 'static) {
+        self.watcher = Some(Box::new(watcher));
+    }
+
     /// Writes one line straight to the file, so a crash loses at most that line.
     pub fn log(&mut self, event: Event) -> io::Result<()> {
+        if let Some(watcher) = &mut self.watcher {
+            watcher(&event);
+        }
         let small = matches!(
             event,
             Event::LimitReached { .. } | Event::FrameSkipped { .. } | Event::RunFinished { .. }

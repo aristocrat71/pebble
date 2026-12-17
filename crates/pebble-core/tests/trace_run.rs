@@ -153,3 +153,18 @@ fn frames_past_the_run_cap_are_skipped() {
     );
     assert!(!dir.join("frames/step-001.jpg").exists());
 }
+
+#[test]
+fn a_watcher_sees_each_event_as_it_is_logged() {
+    use std::sync::{Arc, Mutex};
+    let root = tempfile::tempdir().unwrap();
+    let mut run = Run::start(root.path(), &Limits::default(), t0()).unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let copy = seen.clone();
+    run.watch(move |e| copy.lock().unwrap().push(e.clone()));
+    run.log(Event::BatchCut { dropped: 2 }).unwrap();
+    run.finish("done").unwrap();
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0], Event::BatchCut { dropped: 2 });
+    assert!(matches!(seen[1], Event::RunFinished { .. }));
+}
