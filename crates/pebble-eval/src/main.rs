@@ -1,4 +1,4 @@
-//! pebble-eval run [--model NAME] [--only TEXT]
+//! pebble-eval run [--model NAME] [--dialect pebble|mage] [--only TEXT]
 //! pebble-eval add RUN_FOLDER STEP CASE_ID EXPECT_JSON
 //! Cases live in ~/Library/Application Support/Pebble/evals, outside the repository,
 //! because they hold the owner's screenshots.
@@ -6,8 +6,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use pebble_core::agent::{done_question, says_yes, turn_prompt};
-use pebble_core::command::{Command, SYSTEM_PROMPT, parse};
+use pebble_core::agent::{done_question, says_yes};
+use pebble_core::command::{Command, Dialect};
 use pebble_eval::{Case, Expect};
 use pebble_model::{Message, ModelClient, ModelConfig};
 use serde_json::{Value, json};
@@ -29,7 +29,7 @@ async fn main() {
     let result = match args.first().map(String::as_str) {
         Some("run") => run(&args).await,
         Some("add") if args.len() == 5 => add(&args[1], &args[2], &args[3], &args[4]),
-        _ => Err("usage: pebble-eval run [--model NAME] [--only TEXT]\n       pebble-eval add RUN_FOLDER STEP CASE_ID EXPECT_JSON".into()),
+        _ => Err("usage: pebble-eval run [--model NAME] [--dialect pebble|mage] [--only TEXT]\n       pebble-eval add RUN_FOLDER STEP CASE_ID EXPECT_JSON".into()),
     };
     if let Err(e) = result {
         eprintln!("{e}");
@@ -42,6 +42,11 @@ async fn run(args: &[String]) -> Result<(), String> {
     if let Some(m) = flag(args, "--model") {
         config.model = m;
     }
+    let dialect = match flag(args, "--dialect").as_deref() {
+        None | Some("pebble") => Dialect::Pebble,
+        Some("mage") => Dialect::Mage,
+        Some(other) => return Err(format!("unknown dialect {other:?}: use pebble or mage")),
+    };
     let only = flag(args, "--only").unwrap_or_default();
     let client = ModelClient::new(&config).map_err(|e| e.to_string())?;
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(evals_dir().join("cases"))
@@ -75,14 +80,14 @@ async fn run(args: &[String]) -> Result<(), String> {
                 continue;
             }
         }
-        let prompt = turn_prompt(&case.request, &case.history, &case.listing());
+        let prompt = dialect.turn(&case.request, &case.history, &case.listing());
         let body = client.body(&[
-            Message::new("system", SYSTEM_PROMPT),
+            Message::new("system", dialect.system_prompt()),
             Message::with_image("user", &prompt, &jpeg),
         ]);
         let reply = client.chat(&body).await.map_err(|e| e.to_string())?;
         let ms = ms + reply.ms;
-        let parsed = parse(&reply.text);
+        let parsed = dialect.parse(&reply.text);
         let ok = case.passes(parsed.commands.first().map(|(_, c)| c));
         report(&mut results, &case.id, ok, &reply.text, ms);
         (passed, total, ms_sum) = (passed + ok as u32, total + 1, ms_sum + ms);

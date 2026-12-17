@@ -1,9 +1,7 @@
 use chrono::Utc;
 use pebble_core::State;
-use pebble_core::agent::{
-    History, MAX_EMPTY_TURNS, MAX_TURNS, Turns, done_question, says_yes, turn_prompt,
-};
-use pebble_core::command::{Command, Parsed, SYSTEM_PROMPT, describe, parse};
+use pebble_core::agent::{History, MAX_EMPTY_TURNS, MAX_TURNS, Turns, done_question, says_yes};
+use pebble_core::command::{Command, Parsed, describe};
 use pebble_core::runner::{Control, Outcome, run_batch};
 use pebble_core::trace::{Event, InputKind, Run, prune};
 use pebble_model::{Message, ModelClient, without_images};
@@ -82,6 +80,7 @@ fn turns(
 ) -> std::io::Result<String> {
     let mut hands = LiveHands::new(MacFrontApp.front());
     let control = AppControl(app.clone());
+    let dialect = shell.settings.model.dialect;
     let mut history = History::default();
     let mut turns = Turns::default();
     let mut acted = false;
@@ -107,7 +106,7 @@ fn turns(
                 if acted && complete(shell, client, run, request, &history, &s.jpeg)? {
                     return Ok("done".into());
                 }
-                let prompt = turn_prompt(request, &history.text(), &s.listing);
+                let prompt = dialect.turn(request, &history.text(), &s.listing);
                 (
                     Message::with_image("user", &prompt, &s.jpeg),
                     s.frame,
@@ -117,11 +116,11 @@ fn turns(
             Err(e) => {
                 shell.error(&format!("no screenshot: {e}"));
                 run.log(Event::FrameSkipped { reason: e })?;
-                let prompt = turn_prompt(request, &history.text(), "No screenshot this turn.\n");
+                let prompt = dialect.turn(request, &history.text(), "No screenshot this turn.\n");
                 (Message::new("user", &prompt), String::new(), Vec::new())
             }
         };
-        let body = client.body(&[Message::new("system", SYSTEM_PROMPT), user]);
+        let body = client.body(&[Message::new("system", dialect.system_prompt()), user]);
         run.log(Event::ModelRequest {
             model: client.model().into(),
             body: without_images(&body, &frame),
@@ -157,7 +156,7 @@ fn turns(
         if control.stopped() {
             return Ok("stopped".into());
         }
-        let parsed = parse(&reply.text);
+        let parsed = dialect.parse(&reply.text);
         log_parsed(run, &parsed)?;
         for (line, reason) in &parsed.errors {
             let (line, reason) = (line.clone(), reason.clone());
