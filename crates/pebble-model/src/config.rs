@@ -13,7 +13,8 @@ pub struct ModelConfig {
     pub timeout_secs: u64,
     /// Off sends `reasoning_effort: "none"`, which Ollama honors. Off is about 5x faster.
     pub thinking: bool,
-    /// The prompt and reply format: `pebble`, or `mage` for Mage-VL-Cowork.
+    /// The prompt and reply format: `pebble`, `mage` for Mage-VL-Cowork, or `tools` for
+    /// models trained on function calling, such as Holo3.1.
     pub dialect: Dialect,
 }
 

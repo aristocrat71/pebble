@@ -111,3 +111,34 @@ fn thinking_is_off_unless_the_setting_turns_it_on() {
     .unwrap();
     assert!(on.body(&[]).get("reasoning_effort").is_none());
 }
+
+#[test]
+fn tool_calls_are_written_into_the_reply_text() {
+    let body = r#"{"choices":[{"message":{"content":null,"tool_calls":[
+        {"type":"function","function":{"name":"open_app","arguments":"{\"name\":\"Notes\"}"}},
+        {"type":"function","function":{"name":"done","arguments":{}}}]}}]}"#;
+    let reply = parse_reply(body, Duration::ZERO).unwrap();
+    let calls: Vec<&str> = reply.text.lines().filter(|l| l.starts_with('{')).collect();
+    assert_eq!(
+        calls[0],
+        r#"{"name":"open_app","arguments":{"name":"Notes"}}"#
+    );
+    assert_eq!(calls[1], r#"{"name":"done","arguments":{}}"#);
+}
+
+#[test]
+fn only_the_tools_dialect_sends_tools() {
+    let mut config = ModelConfig::default();
+    let msgs = [Message::new("user", "hi")];
+    assert!(
+        ModelClient::new(&config)
+            .unwrap()
+            .body(&msgs)
+            .get("tools")
+            .is_none()
+    );
+    config.dialect = pebble_core::command::Dialect::Tools;
+    let client = ModelClient::new(&config).unwrap();
+    assert!(client.body(&msgs)["tools"].is_array());
+    assert!(client.question_body(&msgs).get("tools").is_none());
+}

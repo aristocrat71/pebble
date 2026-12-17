@@ -66,6 +66,7 @@ pub struct ModelClient {
     endpoint: Url,
     model: String,
     thinking: bool,
+    tools: Option<Value>,
     http: reqwest::Client,
 }
 
@@ -87,6 +88,7 @@ impl ModelClient {
             endpoint,
             model: config.model.clone(),
             thinking: config.thinking,
+            tools: config.dialect.tools(),
             http,
         })
     }
@@ -106,6 +108,18 @@ impl ModelClient {
         });
         if !self.thinking {
             body["reasoning_effort"] = json!("none");
+        }
+        if let Some(tools) = &self.tools {
+            body["tools"] = tools.clone();
+        }
+        body
+    }
+
+    /// A body without tools, for a plain question such as the completion check.
+    pub fn question_body(&self, messages: &[Message]) -> Value {
+        let mut body = self.body(messages);
+        if let Some(obj) = body.as_object_mut() {
+            obj.remove("tools");
         }
         body
     }
@@ -138,11 +152,28 @@ fn classify(e: reqwest::Error) -> ModelError {
 
 pub fn parse_reply(text: &str, elapsed: Duration) -> Result<Reply, ModelError> {
     let v: Value = serde_json::from_str(text).map_err(|e| ModelError::BadReply(e.to_string()))?;
-    let content = v["choices"][0]["message"]["content"]
-        .as_str()
-        .ok_or_else(|| ModelError::BadReply("no choices[0].message.content".into()))?;
+    let message = &v["choices"][0]["message"];
+    let calls = message["tool_calls"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let mut text = match message["content"].as_str() {
+        Some(c) => c.to_string(),
+        None if !calls.is_empty() => String::new(),
+        None => return Err(ModelError::BadReply("no choices[0].message.content".into())),
+    };
+    // Each call goes into the text in Mage's form, so one parser reads both and the trace keeps it.
+    for call in calls {
+        let f = &call["function"];
+        let args = match &f["arguments"] {
+            Value::String(s) => serde_json::from_str(s).unwrap_or(json!(s)),
+            other => other.clone(),
+        };
+        let call = json!({"name": f["name"], "arguments": args});
+        text.push_str(&format!("\n<tool_call>\n{call}\n</tool_call>"));
+    }
     Ok(Reply {
-        text: content.to_string(),
+        text: text.trim().to_string(),
         prompt_tokens: v["usage"]["prompt_tokens"].as_u64(),
         reply_tokens: v["usage"]["completion_tokens"].as_u64(),
         ms: elapsed.as_millis() as u64,
