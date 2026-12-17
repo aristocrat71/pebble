@@ -33,6 +33,12 @@ pub enum Event {
         reply_tokens: Option<u64>,
         ms: u64,
     },
+    /// The answer to `agent::done_question`, asked with this step's screenshot.
+    DoneCheck {
+        question: String,
+        answer: String,
+        ms: u64,
+    },
     ModelError {
         error: String,
     },
