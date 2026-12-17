@@ -1,6 +1,8 @@
 use chrono::Utc;
 use pebble_core::State;
-use pebble_core::agent::{History, MAX_EMPTY_TURNS, MAX_TURNS, Turns, turn_prompt};
+use pebble_core::agent::{
+    History, MAX_EMPTY_TURNS, MAX_TURNS, Turns, done_question, says_yes, turn_prompt,
+};
 use pebble_core::command::{Command, Parsed, SYSTEM_PROMPT, describe, parse};
 use pebble_core::runner::{Control, Outcome, run_batch};
 use pebble_core::trace::{Event, InputKind, Run, prune};
@@ -79,6 +81,7 @@ fn turns(
     let control = AppControl(app.clone());
     let mut history = History::default();
     let mut turns = Turns::default();
+    let mut acted = false;
     loop {
         let Some(n) = turns.next() else {
             run.log(Event::LimitReached {
@@ -98,6 +101,9 @@ fn turns(
                     screen_h: s.screen.1,
                     elements: s.elements.clone(),
                 })?;
+                if acted && complete(shell, client, run, request, &history, &s.jpeg)? {
+                    return Ok("done".into());
+                }
                 let prompt = turn_prompt(request, &history.text(), &s.listing);
                 (
                     Message::with_image("user", &prompt, &s.jpeg),
@@ -173,6 +179,7 @@ fn turns(
             return Ok("no_commands".into());
         }
         hands.set_elements(elements);
+        acted = true;
         let outcome = run_batch(&parsed.commands, &mut hands, &control, &mut |e| {
             history.record(n, &e);
             let _ = run.log(e);
@@ -181,6 +188,35 @@ fn turns(
             // A failed step goes into the history, and the model tries another way.
             Outcome::Continue | Outcome::Failed(_) => {}
             end => return Ok(outcome_name(&end)),
+        }
+    }
+}
+
+/// Asks whether the request is complete. A model error counts as no: the turn goes on.
+fn complete(
+    shell: &Shell,
+    client: &ModelClient,
+    run: &mut Run,
+    request: &str,
+    history: &History,
+    jpeg: &[u8],
+) -> std::io::Result<bool> {
+    let question = done_question(request, &history.text());
+    let mut body = client.body(&[Message::with_image("user", &question, jpeg)]);
+    body["max_tokens"] = 3.into();
+    match tauri::async_runtime::block_on(client.chat(&body)) {
+        Ok(reply) => {
+            let yes = says_yes(&reply.text);
+            run.log(Event::DoneCheck {
+                question,
+                answer: reply.text,
+                ms: reply.ms,
+            })?;
+            Ok(yes)
+        }
+        Err(e) => {
+            shell.error(&format!("done check failed: {e}"));
+            Ok(false)
         }
     }
 }
