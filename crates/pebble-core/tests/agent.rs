@@ -73,25 +73,6 @@ fn two_empty_turns_in_a_row_end_the_run() {
 }
 
 #[test]
-fn only_a_clear_yes_ends_the_run() {
-    use pebble_core::agent::says_yes;
-    for yes in ["yes", "Yes", " YES\n", "Yes."] {
-        assert!(says_yes(yes), "{yes:?}");
-    }
-    for no in ["no", "", "yes no", "yesterday", "press #7"] {
-        assert!(!says_yes(no), "{no:?}");
-    }
-}
-
-#[test]
-fn the_done_question_has_the_request_and_steps() {
-    let q = pebble_core::agent::done_question("switch to trellis", "turn 1: press #7 -> ok");
-    assert!(q.starts_with("Request: switch to trellis"));
-    assert!(q.contains("turn 1: press #7 -> ok"));
-    assert!(q.ends_with("Answer yes or no."));
-}
-
-#[test]
 fn history_names_the_element_a_command_used() {
     let pause = pebble_core::observe::Element {
         role: "AXButton".into(),

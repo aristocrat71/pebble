@@ -90,20 +90,6 @@ pub fn turn_prompt(request: &str, history: &str, listing: &str) -> String {
     )
 }
 
-/// A separate yes/no question asked before each turn after commands ran. Small models
-/// rarely choose done among commands, but judge "is it complete?" well. No element list: it hurt.
-pub fn done_question(request: &str, history: &str) -> String {
-    format!(
-        "Request: {request}\n\nSteps so far:\n{history}\n\nLook at the screen. Is the request complete now? Answer yes or no."
-    )
-}
-
-/// True only for a clear yes, so an odd reply keeps the run going.
-pub fn says_yes(reply: &str) -> bool {
-    let reply = reply.trim().to_lowercase();
-    reply == "yes" || reply.starts_with("yes.") || reply.starts_with("yes,")
-}
-
 /// The user message for a model that answers with tool calls.
 pub fn tools_turn(request: &str, history: &str, listing: &str) -> String {
     format!(
