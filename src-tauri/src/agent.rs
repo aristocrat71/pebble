@@ -181,9 +181,12 @@ fn turns(
             })?;
             return Ok("no_commands".into());
         }
+        history.set_elements(elements.clone());
         hands.set_elements(elements);
-        acted = true;
+        // A turn where every command failed cannot have finished the request: skip the check.
+        acted = false;
         let outcome = run_batch(&parsed.commands, &mut hands, &control, &mut |e| {
+            acted |= matches!(e, Event::ExecutionResult { ok: true, .. });
             history.record(n, &e);
             let _ = run.log(e);
         });
