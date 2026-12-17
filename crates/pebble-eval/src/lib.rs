@@ -42,6 +42,13 @@ pub enum Expect {
         x1: u32,
         y1: u32,
     },
+    /// A drag that starts and ends inside the area, such as over the text to select.
+    Drag {
+        x0: u32,
+        y0: u32,
+        x1: u32,
+        y1: u32,
+    },
     /// A key press such as "cmd+w".
     Keys {
         keys: String,
@@ -98,6 +105,18 @@ impl Case {
             (Expect::Area { x0, y0, x1, y1 }, Command::PressElement { n }) => self
                 .center(*n)
                 .is_some_and(|c| inside(c, (*x0, *y0, *x1, *y1))),
+            (
+                Expect::Drag { x0, y0, x1, y1 },
+                Command::Drag {
+                    x1: a,
+                    y1: b,
+                    x2,
+                    y2,
+                },
+            ) => {
+                let area = (*x0, *y0, *x1, *y1);
+                (a != x2 || b != y2) && inside((*a, *b), area) && inside((*x2, *y2), area)
+            }
             (Expect::Keys { keys }, Command::Press { keys: got }) => {
                 got.join("+").eq_ignore_ascii_case(keys)
             }

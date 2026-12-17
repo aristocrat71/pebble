@@ -96,3 +96,18 @@ fn keys_typing_apps_and_done() {
     }
     assert!(!passes(&c, "press cmd+t"));
 }
+
+#[test]
+fn a_drag_passes_when_both_ends_are_in_the_area() {
+    let area = Expect::Drag {
+        x0: 100,
+        y0: 100,
+        x1: 500,
+        y1: 400,
+    };
+    let c = case(vec![area]);
+    assert!(passes(&c, "drag 120 110 480 390"));
+    assert!(!passes(&c, "drag 120 110 600 390"));
+    assert!(!passes(&c, "drag 120 110 120 110"));
+    assert!(!passes(&c, "click 200 200"));
+}
