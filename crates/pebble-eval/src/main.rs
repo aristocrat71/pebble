@@ -57,6 +57,7 @@ async fn run(args: &[String]) -> Result<(), String> {
         }
     };
     let only = flag(args, "--only").unwrap_or_default();
+    config.dialect = dialect;
     let client = ModelClient::new(&config).map_err(|e| e.to_string())?;
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(evals_dir().join("cases"))
         .map_err(|e| format!("no cases yet: {e}"))?
