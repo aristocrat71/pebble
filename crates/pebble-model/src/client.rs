@@ -170,7 +170,7 @@ pub fn parse_reply(text: &str, elapsed: Duration) -> Result<Reply, ModelError> {
         None if !calls.is_empty() => String::new(),
         None => return Err(ModelError::BadReply("no choices[0].message.content".into())),
     };
-    // Each call goes into the text in Mage's form, so one parser reads both and the trace keeps it.
+    // Each call goes into the text as a <tool_call> block, so the trace keeps it.
     for call in calls {
         let f = &call["function"];
         let args = match &f["arguments"] {

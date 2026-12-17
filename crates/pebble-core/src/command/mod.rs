@@ -3,18 +3,18 @@
 
 mod apps;
 mod coords;
+mod dialect;
 mod dry_run;
 mod keys;
-mod mage;
 mod prompt;
 mod tools;
 mod url;
 
 pub use apps::closest_app;
 pub use coords::{from_screen, to_screen};
+pub use dialect::Dialect;
 pub use dry_run::describe;
 pub use keys::parse_keys;
-pub use mage::{Dialect, MAGE_SYSTEM_PROMPT, mage_turn, parse_mage};
 pub use prompt::SYSTEM_PROMPT;
 pub use tools::{TOOLS_SYSTEM_PROMPT, parse_tools, tool_list};
 pub use url::{parse_url, tab_matches};

@@ -3,8 +3,7 @@
 
 use serde_json::{Value, json};
 
-use super::Parsed;
-use super::mage::each_call;
+use super::{MAX_BATCH, Parsed, parse_line};
 
 /// The command list moves into the tool declarations; the rules stay here.
 pub const TOOLS_SYSTEM_PROMPT: &str =
@@ -120,4 +119,27 @@ fn to_line(call: &Value) -> Result<String, String> {
         "done" => "done".into(),
         other => return Err(format!("unknown tool {other:?}")),
     })
+}
+
+/// Reads every `<tool_call>` JSON block in the reply. `to_line` turns one into a Pebble line.
+fn each_call(reply: &str, to_line: fn(&Value) -> Result<String, String>) -> Parsed {
+    let mut out = Parsed::default();
+    for call in reply.split("<tool_call>").skip(1) {
+        let json = call.split("</tool_call>").next().unwrap_or_default().trim();
+        let line = match serde_json::from_str::<Value>(json) {
+            Ok(v) => to_line(&v),
+            Err(_) => Err("the tool call is not valid JSON".into()),
+        };
+        let result = line.and_then(|l| match parse_line(&l) {
+            Some(Ok(cmd)) => Ok((l, cmd)),
+            Some(Err(e)) => Err(e),
+            None => Err("not a command".into()),
+        });
+        match result {
+            Ok(_) if out.commands.len() >= MAX_BATCH => out.dropped += 1,
+            Ok(pair) => out.commands.push(pair),
+            Err(reason) => out.errors.push((json.chars().take(200).collect(), reason)),
+        }
+    }
+    out
 }
