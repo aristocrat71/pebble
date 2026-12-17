@@ -80,13 +80,13 @@ impl History {
 }
 
 /// Small models follow rules at the end of the message far better than in the system prompt.
-const REMINDER: &str = "Reply with commands only. Mac apps open with open app NAME. Websites open with open url, never by typing in the address bar. Do not repeat a failed step. Write done alone if the request is complete.";
+const REMINDER: &str = "Reply with commands only. Mac apps open with open app NAME. Websites open with open url, never by typing in the address bar. Do not repeat a failed step. If a step so far is ok and pressed or typed what the request asks for, the request is complete: write done alone. Never press the same button again, it would undo the step.";
 
 /// The user message of one turn. The screenshot goes with it as an image.
 /// `history` is `History::text`, or the same text saved in a trace.
 pub fn turn_prompt(request: &str, history: &str, listing: &str) -> String {
     format!(
-        "Request: {request}\n\nSteps so far (ok means the command ran, not that it worked):\n{history}\n\n{listing}\n{REMINDER}"
+        "Request: {request}\n\nSteps so far (ok means the command ran):\n{history}\n\n{listing}\n{REMINDER}"
     )
 }
 
