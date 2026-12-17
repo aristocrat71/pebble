@@ -1,4 +1,4 @@
-//! pebble-eval run [--model NAME] [--dialect pebble|mage] [--only TEXT]
+//! pebble-eval run [--model NAME] [--base-url URL] [--dialect pebble|mage] [--only TEXT]
 //! pebble-eval add RUN_FOLDER STEP CASE_ID EXPECT_JSON
 //! Cases live in ~/Library/Application Support/Pebble/evals, outside the repository,
 //! because they hold the owner's screenshots.
@@ -29,7 +29,7 @@ async fn main() {
     let result = match args.first().map(String::as_str) {
         Some("run") => run(&args).await,
         Some("add") if args.len() == 5 => add(&args[1], &args[2], &args[3], &args[4]),
-        _ => Err("usage: pebble-eval run [--model NAME] [--dialect pebble|mage] [--only TEXT]\n       pebble-eval add RUN_FOLDER STEP CASE_ID EXPECT_JSON".into()),
+        _ => Err("usage: pebble-eval run [--model NAME] [--base-url URL] [--dialect pebble|mage] [--only TEXT]\n       pebble-eval add RUN_FOLDER STEP CASE_ID EXPECT_JSON".into()),
     };
     if let Err(e) = result {
         eprintln!("{e}");
@@ -41,6 +41,10 @@ async fn run(args: &[String]) -> Result<(), String> {
     let mut config = ModelConfig::default();
     if let Some(m) = flag(args, "--model") {
         config.model = m;
+    }
+    // Another local server, such as llama.cpp for a model Ollama cannot load yet.
+    if let Some(url) = flag(args, "--base-url") {
+        config.base_url = url;
     }
     let dialect = match flag(args, "--dialect").as_deref() {
         None | Some("pebble") => Dialect::Pebble,
