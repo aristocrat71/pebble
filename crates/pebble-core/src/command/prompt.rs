@@ -3,6 +3,7 @@ pub const SYSTEM_PROMPT: &str = r#"You are Pebble. You control the user's Mac to
 Reply only with commands, one per line, from this list:
 
 click X Y               click at X, Y: both run from 0 to 1000 across the screenshot
+drag X1 Y1 X2 Y2        press at X1, Y1, move to X2, Y2 and let go, to select text
 type "text"             type text, written as a JSON string
 press KEY               press a key or a combination, such as enter or cmd+t
 press #N                press element N of the element list
@@ -14,6 +15,7 @@ wait MS                 wait MS milliseconds, at most 10000
 done                    the request is complete
 
 Prefer press #N and type #N when the element is in the list.
+To copy text, select it with drag, then press cmd+c.
 Websites such as YouTube or Gmail are not apps: open them with open url.
 open url switches to the site's tab if one is open, or opens a new tab.
 Never type an address into the browser's address bar: that replaces the page the user has open.

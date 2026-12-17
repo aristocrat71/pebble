@@ -63,6 +63,7 @@ pub trait Permissions {
 /// Sends input to the OS. Coordinates are screen points from the top-left corner.
 pub trait Input {
     fn click(&self, x: f64, y: f64) -> Result<(), String>;
+    fn drag(&self, from: (f64, f64), to: (f64, f64)) -> Result<(), String>;
     fn type_text(&self, text: &str) -> Result<(), String>;
     /// Modifiers first, then one main key, as the command language writes them.
     fn press(&self, keys: &[String]) -> Result<(), String>;

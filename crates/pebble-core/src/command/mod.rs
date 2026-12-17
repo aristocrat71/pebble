@@ -19,7 +19,9 @@ use serde::Serialize;
 
 pub const MAX_BATCH: usize = 10;
 const MAX_LINE: usize = 4096;
-const COMMAND_WORDS: [&str; 7] = ["click", "type", "press", "scroll", "open", "wait", "done"];
+const COMMAND_WORDS: [&str; 8] = [
+    "click", "drag", "type", "press", "scroll", "open", "wait", "done",
+];
 const MAX_TYPE: usize = 2000;
 const MAX_WAIT_MS: u32 = 10_000;
 const MAX_SCROLL: u32 = 50;
@@ -42,6 +44,13 @@ pub enum Command {
     Click {
         x: u32,
         y: u32,
+    },
+    /// Presses at the first point, moves to the second and lets go: selects text.
+    Drag {
+        x1: u32,
+        y1: u32,
+        x2: u32,
+        y2: u32,
     },
     Type {
         text: String,
@@ -111,6 +120,7 @@ pub fn parse_line(line: &str) -> Option<Result<Command, String>> {
         // Small models often write click #N for an element.
         "click" if rest.starts_with('#') => element(rest).map(|n| Command::PressElement { n }),
         "click" => click(rest),
+        "drag" => drag(rest),
         "type" if rest.starts_with('#') => type_element(rest),
         "type" => type_text(rest),
         "press" if rest.starts_with('#') => element(rest).map(|n| Command::PressElement { n }),
@@ -169,6 +179,19 @@ fn click(rest: &str) -> Result<Command, String> {
     Ok(Command::Click {
         x: number(x, MAX_COORD, "x")?,
         y: number(y, MAX_COORD, "y")?,
+    })
+}
+
+fn drag(rest: &str) -> Result<Command, String> {
+    let parts: Vec<_> = rest.split_whitespace().collect();
+    let [x1, y1, x2, y2] = parts[..] else {
+        return Err("drag needs X1 Y1 X2 Y2".into());
+    };
+    Ok(Command::Drag {
+        x1: number(x1, MAX_COORD, "x")?,
+        y1: number(y1, MAX_COORD, "y")?,
+        x2: number(x2, MAX_COORD, "x")?,
+        y2: number(y2, MAX_COORD, "y")?,
     })
 }
 

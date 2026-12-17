@@ -61,6 +61,20 @@ impl Input for MacInput {
         mouse(CGEventType::LeftMouseUp, at)
     }
 
+    fn drag(&self, from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
+        let at = |t: f64| CGPoint::new(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+        mouse(CGEventType::MouseMoved, at(0.0))?;
+        sleep(Duration::from_millis(30));
+        mouse(CGEventType::LeftMouseDown, at(0.0))?;
+        // Apps select text only when they see the pointer move with the button held.
+        for step in 1..=10 {
+            sleep(Duration::from_millis(20));
+            mouse(CGEventType::LeftMouseDragged, at(step as f64 / 10.0))?;
+        }
+        sleep(Duration::from_millis(30));
+        mouse(CGEventType::LeftMouseUp, at(1.0))
+    }
+
     fn type_text(&self, text: &str) -> Result<(), String> {
         let units: Vec<u16> = text.encode_utf16().collect();
         // Apps drop long unicode strings in one event, so send small chunks.

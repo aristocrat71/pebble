@@ -248,3 +248,22 @@ fn tabs_match_their_site_by_title() {
     ));
     assert!(!tab_matches("anything", "http://localhost:3000/"));
 }
+
+
+#[test]
+fn drag_parses_two_points() {
+    assert_eq!(
+        one("drag 100 200 300 210"),
+        Command::Drag {
+            x1: 100,
+            y1: 200,
+            x2: 300,
+            y2: 210
+        }
+    );
+    for line in ["drag 100 200 300", "drag 1 2 3 1001", "drag a b c d"] {
+        bad(line);
+    }
+    let said = pebble_core::command::describe(&one("drag 1 2 3 4"));
+    assert_eq!(said, "drag from (1, 2) to (3, 4)");
+}

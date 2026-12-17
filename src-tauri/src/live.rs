@@ -83,6 +83,7 @@ fn acts_on_screen(cmd: &Command) -> bool {
     matches!(
         cmd,
         Command::Click { .. }
+            | Command::Drag { .. }
             | Command::Type { .. }
             | Command::Press { .. }
             | Command::Scroll { .. }
@@ -130,6 +131,9 @@ impl Hands for LiveHands {
             Command::Click { x, y } => {
                 let (sx, sy) = Self::point(*x, *y)?;
                 MacInput.click(sx, sy)
+            }
+            Command::Drag { x1, y1, x2, y2 } => {
+                MacInput.drag(Self::point(*x1, *y1)?, Self::point(*x2, *y2)?)
             }
             Command::Type { text } => MacInput.type_text(text),
             Command::Press { keys } => MacInput.press(keys),

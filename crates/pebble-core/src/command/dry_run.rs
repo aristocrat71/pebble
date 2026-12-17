@@ -4,6 +4,7 @@ use super::{Command, Direction};
 pub fn describe(cmd: &Command) -> String {
     match cmd {
         Command::Click { x, y } => format!("click at screenshot pixel ({x}, {y})"),
+        Command::Drag { x1, y1, x2, y2 } => format!("drag from ({x1}, {y1}) to ({x2}, {y2})"),
         Command::Type { text } => format!("type {} characters: {text:?}", text.chars().count()),
         Command::Press { keys } => format!("press {}", keys.join("+")),
         Command::PressElement { n } => format!("press element #{n}"),
