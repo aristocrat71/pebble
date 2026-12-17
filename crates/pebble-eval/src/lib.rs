@@ -129,20 +129,3 @@ impl Case {
         }
     }
 }
-
-/// True if a command of the newest turn in a saved history ran. Pebble skips the
-/// completion check otherwise. A line cut short counts as ran.
-pub fn last_turn_ran(history: &str) -> bool {
-    let turn = |l: &str| l.split(':').next().map(str::to_string);
-    let Some(last) = history.lines().last().and_then(turn) else {
-        return false;
-    };
-    history
-        .lines()
-        .filter(|l| turn(l).as_ref() == Some(&last) && l.starts_with("turn "))
-        .any(|l| {
-            !l.contains("-> failed:")
-                && !l.contains("-> not a command")
-                && !l.contains("commands did not run")
-        })
-}
