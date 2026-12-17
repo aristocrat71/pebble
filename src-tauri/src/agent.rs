@@ -1,10 +1,11 @@
 use chrono::Utc;
 use pebble_core::State;
-use pebble_core::agent::{History, MAX_EMPTY_TURNS, MAX_TURNS, Turns, done_question, says_yes};
-use pebble_core::command::{Command, Parsed, describe};
+use pebble_core::agent::{History, MAX_EMPTY_TURNS, MAX_TURNS, Turns};
+use pebble_core::command::{Command, Dialect, Parsed, describe};
+use pebble_core::queue::{Step, StepKind, plan};
 use pebble_core::runner::{Control, Outcome, run_batch};
 use pebble_core::trace::{Event, InputKind, Run, prune};
-use pebble_model::{Message, ModelClient, without_images};
+use pebble_model::{Message, ModelClient, ModelConfig, without_images};
 use pebble_platform::macos::{MacFrontApp, MacMemory};
 use pebble_platform::{Element, FrontApp, Memory};
 use tauri::{AppHandle, Manager};
@@ -57,12 +58,16 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
             text: input.text.clone(),
         })?;
     }
-    let client = match ModelClient::new(&shell.settings.model) {
-        Ok(c) => c,
+    let main = match Brain::new(&shell.settings.model) {
+        Ok(b) => b,
         Err(e) => return finish_with_error(run, &shell, e.to_string()),
     };
+    let opener = match shell.settings.open_model.as_ref().map(Brain::new) {
+        Some(Err(e)) => return finish_with_error(run, &shell, e.to_string()),
+        other => other.and_then(Result::ok),
+    };
     shell.run.begin();
-    let end = turns(app, &shell, &client, &mut run, &input.text);
+    let end = queue(app, &shell, &mut run, &main, opener.as_ref(), &input.text);
     shell.run.end();
     let end = end?;
     shell.info(&format!("run ended: {end}"));
@@ -70,58 +75,155 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The loop itself. Returns the outcome written to `run_finished`.
-fn turns(
+/// A model and the format it speaks.
+struct Brain {
+    client: ModelClient,
+    dialect: Dialect,
+}
+
+impl Brain {
+    fn new(config: &ModelConfig) -> Result<Self, pebble_model::ModelError> {
+        Ok(Self {
+            client: ModelClient::new(config)?,
+            dialect: config.dialect,
+        })
+    }
+}
+
+/// Runs the request's steps in order. With an open model set, steps that open or
+/// switch to something go to it. A step that does not end in done stops the queue.
+fn queue(
     app: &AppHandle,
     shell: &Shell,
-    client: &ModelClient,
     run: &mut Run,
+    main: &Brain,
+    opener: Option<&Brain>,
     request: &str,
 ) -> std::io::Result<String> {
-    let mut hands = LiveHands::new(MacFrontApp.front());
-    let control = AppControl(app.clone());
-    let dialect = shell.settings.model.dialect;
-    let mut history = History::default();
-    let mut turns = Turns::default();
-    let mut acted = false;
-    loop {
-        let Some(n) = turns.next() else {
-            run.log(Event::LimitReached {
-                limit: format!("{MAX_TURNS} turns"),
-            })?;
-            return Ok("turn_limit".into());
+    let steps = match opener {
+        Some(_) => plan(request),
+        None => vec![Step {
+            kind: StepKind::Act,
+            text: request.to_string(),
+        }],
+    };
+    let of = steps.len() as u32;
+    let mut agent = Agent {
+        shell,
+        run,
+        hands: LiveHands::new(MacFrontApp.front()),
+        control: AppControl(app.clone()),
+        history: History::default(),
+        turn: 0,
+    };
+    for (i, step) in steps.iter().enumerate() {
+        let opening = step.kind == StepKind::Open;
+        let brain = match opener {
+            Some(o) if opening => o,
+            _ => main,
         };
-        if control.stopped() {
-            return Ok("stopped".into());
+        agent.run.log(Event::QueueStep {
+            n: i as u32 + 1,
+            of,
+            kind: if opening { "open" } else { "act" }.into(),
+            text: step.text.clone(),
+            model: brain.client.model().into(),
+        })?;
+        let ask = match of {
+            1 => step.text.clone(),
+            _ => format!("{} (part of: {request})", step.text),
+        };
+        let end = match opening && opener.is_some() {
+            true => agent.open_step(brain, &ask)?,
+            false => agent.act_step(brain, &ask)?,
+        };
+        if end != "done" {
+            return Ok(end);
         }
-        run.next_step();
-        let (user, frame, elements) = match screen::look(run, hands.target()) {
+    }
+    Ok("done".into())
+}
+
+/// How one turn ended: its commands ran (some may have failed), or the run must end.
+enum Turn {
+    Ran { commands: bool, ok: bool },
+    End(String),
+}
+
+/// What the turns of one run share across the steps of its queue.
+struct Agent<'a> {
+    shell: &'a Shell,
+    run: &'a mut Run,
+    hands: LiveHands,
+    control: AppControl,
+    history: History,
+    turn: u32,
+}
+
+impl Agent<'_> {
+    /// One turn: opening needs no loop, and the next step looks at the screen anyway.
+    fn open_step(&mut self, brain: &Brain, request: &str) -> std::io::Result<String> {
+        Ok(match self.one_turn(brain, request)? {
+            Turn::End(end) => end,
+            Turn::Ran { ok: true, .. } => "done".into(),
+            Turn::Ran { .. } => "failed: nothing in the open step ran".into(),
+        })
+    }
+
+    /// Turns until the model writes done, or a limit is reached.
+    fn act_step(&mut self, brain: &Brain, request: &str) -> std::io::Result<String> {
+        let mut turns = Turns::default();
+        loop {
+            if turns.next().is_none() {
+                self.run.log(Event::LimitReached {
+                    limit: format!("{MAX_TURNS} turns"),
+                })?;
+                return Ok("turn_limit".into());
+            }
+            match self.one_turn(brain, request)? {
+                Turn::End(end) => return Ok(end),
+                Turn::Ran { commands, .. } if !turns.had_commands(commands) => {
+                    self.run.log(Event::LimitReached {
+                        limit: format!("{MAX_EMPTY_TURNS} turns without a usable command"),
+                    })?;
+                    return Ok("no_commands".into());
+                }
+                Turn::Ran { .. } => {}
+            }
+        }
+    }
+
+    fn one_turn(&mut self, brain: &Brain, request: &str) -> std::io::Result<Turn> {
+        let (shell, dialect) = (self.shell, brain.dialect);
+        self.turn += 1;
+        let n = self.turn;
+        if self.control.stopped() {
+            return Ok(Turn::End("stopped".into()));
+        }
+        self.run.next_step();
+        let history = self.history.text();
+        let (user, frame, elements) = match screen::look(self.run, self.hands.target()) {
             Ok(s) => {
-                run.log(Event::Observation {
+                self.run.log(Event::Observation {
                     app: s.app.clone(),
                     screen_w: s.screen.0,
                     screen_h: s.screen.1,
                     elements: s.elements.clone(),
                 })?;
-                if acted && complete(shell, client, run, request, &history, &s.jpeg)? {
-                    return Ok("done".into());
-                }
-                let prompt = dialect.turn(request, &history.text(), &s.listing);
-                (
-                    Message::image_message("user", &prompt, &s.jpeg, dialect.image_first()),
-                    s.frame,
-                    s.elements,
-                )
+                let prompt = dialect.turn(request, &history, &s.listing);
+                let user = Message::image_message("user", &prompt, &s.jpeg, dialect.image_first());
+                (user, s.frame, s.elements)
             }
             Err(e) => {
                 shell.error(&format!("no screenshot: {e}"));
-                run.log(Event::FrameSkipped { reason: e })?;
-                let prompt = dialect.turn(request, &history.text(), "No screenshot this turn.\n");
+                self.run.log(Event::FrameSkipped { reason: e })?;
+                let prompt = dialect.turn(request, &history, "No screenshot this turn.\n");
                 (Message::new("user", &prompt), String::new(), Vec::new())
             }
         };
+        let client = &brain.client;
         let body = client.body(&[Message::new("system", dialect.system_prompt()), user]);
-        run.log(Event::ModelRequest {
+        self.run.log(Event::ModelRequest {
             model: client.model().into(),
             body: without_images(&body, &frame),
         })?;
@@ -129,21 +231,21 @@ fn turns(
             Ok(r) => r,
             Err(e) => {
                 shell.error(&e.to_string());
-                run.log(Event::ModelError {
+                self.run.log(Event::ModelError {
                     error: e.to_string(),
                 })?;
-                return Ok("model_error".into());
+                return Ok(Turn::End("model_error".into()));
             }
         };
         shell.info(&format!("turn {n}: model answered in {} ms", reply.ms));
-        run.log(Event::ModelReply {
+        self.run.log(Event::ModelReply {
             text: reply.text.clone(),
             prompt_tokens: reply.prompt_tokens,
             reply_tokens: reply.reply_tokens,
             ms: reply.ms,
         })?;
         let model_server_mb = MacMemory.model_server_mb();
-        run.log(Event::Memory {
+        self.run.log(Event::Memory {
             pebble_mb: MacMemory.pebble_mb(),
             model_server_mb,
         })?;
@@ -153,76 +255,44 @@ fn turns(
                  launchctl setenv LLAMA_ARG_CACHE_RAM 0 and restart Ollama (NOTES.md)"
             ));
         }
-        if control.stopped() {
-            return Ok("stopped".into());
+        if self.control.stopped() {
+            return Ok(Turn::End("stopped".into()));
         }
         let parsed = dialect.parse(&reply.text);
-        log_parsed(run, &parsed)?;
+        log_parsed(self.run, &parsed)?;
         for (line, reason) in &parsed.errors {
             let (line, reason) = (line.clone(), reason.clone());
-            history.record(n, &Event::ParseError { line, reason });
+            self.history.record(n, &Event::ParseError { line, reason });
         }
         if !shell.settings.live {
-            dry_run(run, shell, &parsed.commands, &elements)?;
-            return Ok("dry_run".into());
+            dry_run(self.run, shell, &parsed.commands, &elements)?;
+            return Ok(Turn::End("dry_run".into()));
         }
         if !shell.keys_ok.load(std::sync::atomic::Ordering::SeqCst) {
             shell.error("live mode refused: the stop key is not available");
-            run.log(Event::LiveRefused {
+            self.run.log(Event::LiveRefused {
                 reason: "the stop key (Esc twice) is not available".into(),
             })?;
-            dry_run(run, shell, &parsed.commands, &elements)?;
-            return Ok("live_refused".into());
+            dry_run(self.run, shell, &parsed.commands, &elements)?;
+            return Ok(Turn::End("live_refused".into()));
         }
-        if !turns.had_commands(!parsed.commands.is_empty()) {
-            run.log(Event::LimitReached {
-                limit: format!("{MAX_EMPTY_TURNS} turns without a usable command"),
-            })?;
-            return Ok("no_commands".into());
-        }
-        history.set_elements(elements.clone());
-        hands.set_elements(elements);
-        // A turn where every command failed cannot have finished the request: skip the check.
-        acted = false;
-        let outcome = run_batch(&parsed.commands, &mut hands, &control, &mut |e| {
-            acted |= matches!(e, Event::ExecutionResult { ok: true, .. });
+        self.history.set_elements(elements.clone());
+        self.hands.set_elements(elements);
+        let mut ok = false;
+        let (history, run) = (&mut self.history, &mut *self.run);
+        let outcome = run_batch(&parsed.commands, &mut self.hands, &self.control, &mut |e| {
+            ok |= matches!(e, Event::ExecutionResult { ok: true, .. });
             history.record(n, &e);
             let _ = run.log(e);
         });
-        match outcome {
+        Ok(match outcome {
             // A failed step goes into the history, and the model tries another way.
-            Outcome::Continue | Outcome::Failed(_) => {}
-            end => return Ok(outcome_name(&end)),
-        }
-    }
-}
-
-/// Asks whether the request is complete. A model error counts as no: the turn goes on.
-fn complete(
-    shell: &Shell,
-    client: &ModelClient,
-    run: &mut Run,
-    request: &str,
-    history: &History,
-    jpeg: &[u8],
-) -> std::io::Result<bool> {
-    let question = done_question(request, &history.text());
-    let mut body = client.question_body(&[Message::with_image("user", &question, jpeg)]);
-    body["max_tokens"] = 3.into();
-    match tauri::async_runtime::block_on(client.chat(&body)) {
-        Ok(reply) => {
-            let yes = says_yes(&reply.text);
-            run.log(Event::DoneCheck {
-                question,
-                answer: reply.text,
-                ms: reply.ms,
-            })?;
-            Ok(yes)
-        }
-        Err(e) => {
-            shell.error(&format!("done check failed: {e}"));
-            Ok(false)
-        }
+            Outcome::Continue | Outcome::Failed(_) => Turn::Ran {
+                commands: !parsed.commands.is_empty(),
+                ok,
+            },
+            end => Turn::End(outcome_name(&end)),
+        })
     }
 }
 
