@@ -1,4 +1,4 @@
-//! pebble-eval run [--model NAME] [--base-url URL] [--dialect pebble|mage] [--only TEXT]
+//! pebble-eval run [--model NAME] [--base-url URL] [--dialect pebble|mage|tools] [--only TEXT]
 //! pebble-eval add RUN_FOLDER STEP CASE_ID EXPECT_JSON
 //! Cases live in ~/Library/Application Support/Pebble/evals, outside the repository,
 //! because they hold the owner's screenshots.
@@ -29,7 +29,7 @@ async fn main() {
     let result = match args.first().map(String::as_str) {
         Some("run") => run(&args).await,
         Some("add") if args.len() == 5 => add(&args[1], &args[2], &args[3], &args[4]),
-        _ => Err("usage: pebble-eval run [--model NAME] [--base-url URL] [--dialect pebble|mage] [--only TEXT]\n       pebble-eval add RUN_FOLDER STEP CASE_ID EXPECT_JSON".into()),
+        _ => Err("usage: pebble-eval run [--model NAME] [--base-url URL] [--dialect pebble|mage|tools] [--only TEXT]\n       pebble-eval add RUN_FOLDER STEP CASE_ID EXPECT_JSON".into()),
     };
     if let Err(e) = result {
         eprintln!("{e}");
@@ -49,7 +49,12 @@ async fn run(args: &[String]) -> Result<(), String> {
     let dialect = match flag(args, "--dialect").as_deref() {
         None | Some("pebble") => Dialect::Pebble,
         Some("mage") => Dialect::Mage,
-        Some(other) => return Err(format!("unknown dialect {other:?}: use pebble or mage")),
+        Some("tools") => Dialect::Tools,
+        Some(other) => {
+            return Err(format!(
+                "unknown dialect {other:?}: use pebble, mage or tools"
+            ));
+        }
     };
     let only = flag(args, "--only").unwrap_or_default();
     let client = ModelClient::new(&config).map_err(|e| e.to_string())?;
@@ -73,7 +78,7 @@ async fn run(args: &[String]) -> Result<(), String> {
         let mut ms = 0;
         if pebble_eval::last_turn_ran(&case.history) {
             let question = done_question(&case.request, &case.history);
-            let mut body = client.body(&[Message::with_image("user", &question, &jpeg)]);
+            let mut body = client.question_body(&[Message::with_image("user", &question, &jpeg)]);
             body["max_tokens"] = 3.into();
             let check = client.chat(&body).await.map_err(|e| e.to_string())?;
             ms = check.ms;

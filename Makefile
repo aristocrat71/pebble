@@ -12,7 +12,7 @@ help:
 	@echo "make check           format check, build, tests and the frontend check"
 	@echo "make test            Rust unit tests"
 	@echo "make fmt             format the Rust code"
-	@echo "make eval [only=ID] [model=NAME] [dialect=mage]  run the eval cases"
+	@echo "make eval [only=ID] [model=NAME] [dialect=mage|tools]  run the eval cases"
 	@echo "make build           build the app bundle"
 	@echo "make speech-model    download the speech model"
 	@echo "make logs            follow Pebble's app log"

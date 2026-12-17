@@ -207,7 +207,7 @@ fn complete(
     jpeg: &[u8],
 ) -> std::io::Result<bool> {
     let question = done_question(request, &history.text());
-    let mut body = client.body(&[Message::with_image("user", &question, jpeg)]);
+    let mut body = client.question_body(&[Message::with_image("user", &question, jpeg)]);
     body["max_tokens"] = 3.into();
     match tauri::async_runtime::block_on(client.chat(&body)) {
         Ok(reply) => {
