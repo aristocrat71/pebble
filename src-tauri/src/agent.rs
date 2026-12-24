@@ -1,6 +1,6 @@
 use chrono::Utc;
 use pebble_core::State;
-use pebble_core::agent::{History, MAX_EMPTY_TURNS, MAX_TURNS, Turns};
+use pebble_core::agent::{History, MAX_EMPTY_TURNS, MAX_TURNS, Repeats, Turns};
 use pebble_core::command::{Command, Dialect, Parsed, describe};
 use pebble_core::runner::{Control, Outcome, run_batch};
 use pebble_core::trace::{Event, InputKind, Run, prune};
@@ -68,6 +68,7 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
         hands: LiveHands::new(MacFrontApp.front()),
         control: AppControl(app.clone()),
         history: History::default(),
+        repeats: Repeats::default(),
         turn: 0,
     };
     let end = agent.turns(&brain, &input.text);
@@ -106,6 +107,7 @@ struct Agent<'a> {
     hands: LiveHands,
     control: AppControl,
     history: History,
+    repeats: Repeats,
     turn: u32,
 }
 
@@ -216,6 +218,13 @@ impl Agent<'_> {
             })?;
             dry_run(self.run, shell, &parsed.commands, &elements)?;
             return Ok(Turn::End("live_refused".into()));
+        }
+        let commands: Vec<Command> = parsed.commands.iter().map(|(_, c)| c.clone()).collect();
+        if self.repeats.again(&commands) {
+            self.run.log(Event::LimitReached {
+                limit: "the same commands as the last turn".into(),
+            })?;
+            return Ok(Turn::End("repeated".into()));
         }
         self.history.set_elements(elements.clone());
         self.hands.set_elements(elements);
