@@ -13,8 +13,9 @@ const ROLES: [&str; 14] = [
     "AXComboBox", "AXMenuButton", "AXMenuItem", "AXSlider", "AXSearchField", "AXDisclosureTriangle", "AXTab",
 ];
 const MAX_LISTED: usize = 150;
-/// Long labels, such as tab titles, cost tokens on every turn.
-const MAX_LABEL: usize = 60;
+/// Tab titles end in the site's name, as in "Some video - YouTube", so cutting them
+/// short would hide which site a tab shows.
+const MAX_LABEL: usize = 300;
 const MAX_VISITED: usize = 4000;
 const MAX_DEPTH: usize = 40;
 
