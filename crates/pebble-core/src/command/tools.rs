@@ -12,6 +12,7 @@ Look at the screenshot and the element list, then call tools for the next steps,
 Positions run from 0 to 1000 across the screenshot, from the top-left corner.
 If a menu shortcut does what the request asks, call press_keys with its keys.
 Otherwise prefer press_element and the element parameter of type_text when the element is in the list.
+Before type_text without an element, click the text box.
 Websites such as YouTube or Gmail are not apps: open them with open_url.
 If a step failed, do not repeat it: try a different tool.
 After the tools run, you get a new screenshot and the steps so far.
