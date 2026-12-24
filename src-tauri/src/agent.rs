@@ -5,7 +5,7 @@ use pebble_core::intent::{Known, understand};
 use pebble_core::runner::{Outcome, run_batch};
 use pebble_core::trace::{Event, InputKind, Run, prune};
 use pebble_platform::macos::{MacElements, MacFrontApp, MacInput};
-use pebble_platform::{AppRef, Element, Elements, FrontApp, Input as _};
+use pebble_platform::{AppRef, Elements, FrontApp, Input as _};
 use tauri::{AppHandle, Manager};
 
 use crate::control::AppControl;
@@ -79,8 +79,7 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
     }
 }
 
-/// Runs a request that matched known phrases: no screenshot and no model, but the same
-/// dry run, stop key and safety gate as a model's commands.
+/// Runs a request that matched known phrases, behind the stop key and the safety gate.
 fn matched(
     app: &AppHandle,
     shell: &Shell,
@@ -93,16 +92,11 @@ fn matched(
         ..Parsed::default()
     };
     log_parsed(&mut run, &parsed)?;
-    let end = if !shell.settings.live {
-        dry_run(&mut run, shell, &parsed.commands, &[])?;
-        "dry_run".to_string()
-    } else if !shell.keys_ok.load(std::sync::atomic::Ordering::SeqCst) {
-        shell.error("live mode refused: the stop key is not available");
-        run.log(Event::LiveRefused {
-            reason: "the stop key (Esc twice) is not available".into(),
-        })?;
-        dry_run(&mut run, shell, &parsed.commands, &[])?;
-        "live_refused".to_string()
+    let end = if !shell.keys_ok.load(std::sync::atomic::Ordering::SeqCst) {
+        shell.error("refused: the stop key is not available");
+        shell.note(app, "Cannot act: the stop key (Esc twice) is not available");
+        run.log(Event::NoStopKey)?;
+        "no_stop_key".to_string()
     } else {
         let (mut hands, control) = (LiveHands::new(front), AppControl(app.clone()));
         shell.run.begin();
@@ -159,30 +153,6 @@ fn log_parsed(run: &mut Run, parsed: &Parsed) -> std::io::Result<()> {
         run.log(Event::ParsedCommand {
             line: line.clone(),
             command,
-        })?;
-    }
-    Ok(())
-}
-
-fn dry_run(
-    run: &mut Run,
-    shell: &Shell,
-    cmds: &[(String, Command)],
-    elements: &[Element],
-) -> std::io::Result<()> {
-    for (line, cmd) in cmds {
-        let mut would = describe(cmd);
-        if let Command::PressElement { n } | Command::TypeElement { n, .. } = cmd {
-            match elements.get(*n as usize - 1) {
-                Some(e) => would.push_str(&format!(" ({} {:?})", e.role, e.label)),
-                None => would.push_str(" (not in the list)"),
-            }
-        }
-        println!("dry run: {would}");
-        shell.info(&format!("dry run: {would}"));
-        run.log(Event::DryRun {
-            command: line.clone(),
-            would,
         })?;
     }
     Ok(())

@@ -61,7 +61,7 @@ fn start_keys(app: &AppHandle) {
     let handle = app.clone();
     let shell = app.state::<Shell>();
     match MacKeys.start(Box::new(move |key| on_key(&handle, key))) {
-        // Live mode needs this: without the tap there is no Esc-twice stop key.
+        // Acting needs this: without the tap there is no Esc-twice stop key.
         Ok(()) => shell.keys_ok.store(true, Ordering::SeqCst),
         Err(e) => shell.error(&format!("global keys not started: {e}")),
     }

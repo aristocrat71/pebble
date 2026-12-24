@@ -9,8 +9,6 @@ use serde::{Deserialize, Serialize};
 pub struct Settings {
     /// The Parakeet GGUF file. `scripts/fetch-speech-model.sh` puts it here.
     pub speech_model: PathBuf,
-    /// Off by default: commands are only described. On: Pebble clicks and types for real.
-    pub live: bool,
 }
 
 impl Settings {
@@ -35,7 +33,6 @@ impl Default for Settings {
         let models = Path::new(&home).join("Library/Application Support/Pebble/models");
         Self {
             speech_model: models.join("parakeet-tdt-0.6b-v2-Q8_0.gguf"),
-            live: false,
         }
     }
 }

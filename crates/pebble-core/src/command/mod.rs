@@ -3,13 +3,13 @@
 
 mod apps;
 mod coords;
-mod dry_run;
+mod describe;
 mod keys;
 mod url;
 
 pub use apps::closest_app;
 pub use coords::{from_screen, to_screen};
-pub use dry_run::describe;
+pub use describe::describe;
 pub use keys::parse_keys;
 pub use url::{parse_url, tab_matches};
 

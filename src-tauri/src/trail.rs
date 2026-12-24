@@ -60,7 +60,6 @@ fn line(event: &Event) -> Option<Line> {
             reason,
         } if verdict != "allow" => ("asks", format!("{verdict} {command}: {reason}")),
         Event::UserAnswer { question, answer } => ("asks", format!("{question} {answer}")),
-        Event::DryRun { would, .. } => ("does", format!("dry run: {would}")),
         Event::ExecutionResult {
             command, ok: true, ..
         } => ("does", command.clone()),
@@ -69,7 +68,7 @@ fn line(event: &Event) -> Option<Line> {
             format!("{command}: {}", error.as_deref().unwrap_or("failed")),
         ),
         Event::BatchCut { dropped } => ("does", format!("screen changed, {dropped} skipped")),
-        Event::LiveRefused { reason } => ("error", reason.clone()),
+        Event::NoStopKey => ("error", "the stop key (Esc twice) is not available".into()),
         Event::LimitReached { limit } => ("end", format!("limit: {limit}")),
         Event::Matched { commands, ms } => {
             ("matched", format!("{} ({ms} ms)", commands.join(", then ")))

@@ -155,7 +155,7 @@ fn type_text_has_a_length_limit() {
 }
 
 #[test]
-fn dry_run_describes_each_command() {
+fn describe_says_each_command() {
     use pebble_core::command::describe;
     assert_eq!(
         describe(&one("open url youtube.com")),

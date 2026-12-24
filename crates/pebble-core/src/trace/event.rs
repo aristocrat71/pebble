@@ -34,18 +34,13 @@ pub enum Event {
     BatchCut {
         dropped: usize,
     },
-    DryRun {
-        command: String,
-        would: String,
-    },
     GateVerdict {
         command: String,
         verdict: String,
         reason: String,
     },
-    LiveRefused {
-        reason: String,
-    },
+    /// Pebble acts only when Esc twice can stop it, and the key tap failed to start.
+    NoStopKey,
     Paused {
         reason: String,
     },

@@ -20,7 +20,7 @@ pub struct Shell {
     /// The app that was in front when the text bar opened.
     pub bar_owner: Mutex<Option<AppRef>>,
     pub run: RunFlags,
-    /// False if the key tap failed. Live mode then refuses to start: no stop key.
+    /// False if the key tap failed. Pebble then refuses to act: there is no stop key.
     pub keys_ok: AtomicBool,
 }
 

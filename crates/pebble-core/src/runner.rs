@@ -1,4 +1,4 @@
-//! Runs one batch of commands in live mode: gate, pause, stop, execute.
+//! Runs one batch of commands: gate, pause, stop, execute.
 
 use std::time::{Duration, Instant};
 

@@ -1,6 +1,6 @@
 use super::{Command, Direction};
 
-/// What a command would do. The dry-run executor only reports this.
+/// What a command does, in words, for the debug trail and the trace.
 pub fn describe(cmd: &Command) -> String {
     match cmd {
         Command::Click { x, y } => format!("click at screenshot pixel ({x}, {y})"),
