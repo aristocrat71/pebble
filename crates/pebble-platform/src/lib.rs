@@ -69,6 +69,7 @@ pub trait Input {
     fn press(&self, keys: &[String]) -> Result<(), String>;
     /// Positive `dy` scrolls up, positive `dx` scrolls left, both in lines.
     fn scroll(&self, dx: i32, dy: i32) -> Result<(), String>;
+    fn media_key(&self, key: MediaKey) -> Result<(), String>;
     fn open_app(&self, name: &str) -> Result<(), String>;
     /// Names of the apps that `open_app` can open, without ".app".
     fn installed_apps(&self) -> Vec<String>;
@@ -90,6 +91,7 @@ pub trait Screen {
     fn capture(&self) -> Result<Shot, String>;
 }
 
+pub use pebble_core::command::MediaKey;
 pub use pebble_core::observe::{Element, Shortcut};
 
 pub trait Elements {
@@ -101,6 +103,10 @@ pub trait Elements {
     fn focus(&self, pid: i32, el: &Element) -> Result<(), String>;
     /// The app's menu items that have a keyboard shortcut.
     fn shortcuts(&self, pid: i32) -> Vec<Shortcut>;
+    /// The titles of the app's enabled menu items.
+    fn menu_items(&self, pid: i32) -> Vec<String>;
+    /// Chooses the enabled menu item with this title.
+    fn press_menu(&self, pid: i32, title: &str) -> Result<(), String>;
 }
 
 pub trait Memory {

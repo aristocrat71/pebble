@@ -157,6 +157,14 @@ impl Elements for MacElements {
         super::menus::shortcuts(pid)
     }
 
+    fn menu_items(&self, pid: i32) -> Vec<String> {
+        super::menus::titles(pid)
+    }
+
+    fn press_menu(&self, pid: i32, title: &str) -> Result<(), String> {
+        super::menus::press(pid, title)
+    }
+
     fn list(&self, pid: i32) -> Vec<Element> {
         walk(pid).into_iter().map(|(_, e)| e).collect()
     }
