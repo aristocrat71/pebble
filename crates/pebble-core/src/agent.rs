@@ -97,6 +97,25 @@ pub fn tools_turn(request: &str, history: &str, listing: &str) -> String {
     )
 }
 
+/// Remembers the last turn's commands, to stop a run that does the same thing again.
+#[derive(Debug, Default)]
+pub struct Repeats {
+    last: Vec<Command>,
+}
+
+impl Repeats {
+    /// True if `commands` are the last turn's again. Scrolling and waiting may repeat:
+    /// a long page or a slow load needs them more than once.
+    pub fn again(&mut self, commands: &[Command]) -> bool {
+        let may_repeat = commands
+            .iter()
+            .all(|c| matches!(c, Command::Scroll { .. } | Command::Wait { .. }));
+        let again = !commands.is_empty() && !may_repeat && self.last == commands;
+        self.last = commands.to_vec();
+        again
+    }
+}
+
 /// Counts turns and decides when the loop must end.
 #[derive(Debug, Default)]
 pub struct Turns {

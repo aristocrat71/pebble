@@ -1,4 +1,5 @@
-use pebble_core::agent::{History, MAX_TURNS, Turns, turn_prompt};
+use pebble_core::agent::{History, MAX_TURNS, Repeats, Turns, turn_prompt};
+use pebble_core::command::{Command, Direction};
 use pebble_core::trace::Event;
 
 fn result(command: &str, error: Option<&str>) -> Event {
@@ -97,4 +98,30 @@ fn history_names_the_element_a_command_used() {
          turn 1: press #2 -> failed: there is no element #2\n\
          turn 1: press enter -> ok"
     );
+}
+
+#[test]
+fn the_same_commands_twice_in_a_row_are_a_repeat() {
+    let click = vec![Command::Click { x: 486, y: 179 }];
+    let typed = vec![Command::Type { text: "hi".into() }];
+    let mut r = Repeats::default();
+    assert!(!r.again(&click));
+    assert!(r.again(&click));
+    assert!(!r.again(&typed));
+    assert!(!r.again(&click));
+    assert!(!r.again(&[]));
+    assert!(!r.again(&[]));
+}
+
+#[test]
+fn scrolling_and_waiting_may_repeat() {
+    let scroll = vec![Command::Scroll {
+        direction: Direction::Down,
+        amount: 5,
+    }];
+    let mut r = Repeats::default();
+    assert!(!r.again(&scroll));
+    assert!(!r.again(&scroll));
+    assert!(!r.again(&[Command::Wait { ms: 1000 }]));
+    assert!(!r.again(&[Command::Wait { ms: 1000 }]));
 }
