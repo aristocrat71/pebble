@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use pebble_core::command::{Command, Direction, closest_app, tab_matches, to_screen};
 use pebble_core::gate::Context;
+use pebble_core::observe::no_box_focused;
 use pebble_core::runner::Hands;
 use pebble_platform::macos::{MacElements, MacFrontApp, MacInput, MacInspect};
 use pebble_platform::{AppRef, Element, Elements, FrontApp, Input, Inspect};
@@ -13,6 +14,8 @@ pub struct LiveHands {
     target: Option<AppRef>,
     /// The numbered list the model saw. `#N` is `elements[N - 1]`.
     elements: Vec<Element>,
+    /// A click this turn may have focused a box that the list, read before it, shows as not.
+    clicked: bool,
 }
 
 impl LiveHands {
@@ -20,6 +23,7 @@ impl LiveHands {
         Self {
             target,
             elements: Vec::new(),
+            clicked: false,
         }
     }
 
@@ -30,6 +34,7 @@ impl LiveHands {
     /// The list the model saw this turn, which `#N` refers to.
     pub fn set_elements(&mut self, elements: Vec<Element>) {
         self.elements = elements;
+        self.clicked = false;
     }
 
     fn element(&self, n: u32) -> Result<(i32, Element), String> {
@@ -127,6 +132,7 @@ impl Hands for LiveHands {
         if acts_on_screen(cmd) {
             self.bring_target_front();
         }
+        self.clicked |= matches!(cmd, Command::Click { .. } | Command::PressElement { .. });
         match cmd {
             Command::Click { x, y } => {
                 let (sx, sy) = Self::point(*x, *y)?;
@@ -134,6 +140,9 @@ impl Hands for LiveHands {
             }
             Command::Drag { x1, y1, x2, y2 } => {
                 MacInput.drag(Self::point(*x1, *y1)?, Self::point(*x2, *y2)?)
+            }
+            Command::Type { .. } if !self.clicked && no_box_focused(&self.elements) => {
+                Err("no text box has focus: click the box first, or use type #N".into())
             }
             Command::Type { text } => MacInput.type_text(text),
             Command::Press { keys } => MacInput.press(keys),
