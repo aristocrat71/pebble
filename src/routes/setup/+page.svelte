@@ -6,7 +6,6 @@
   const info: Record<string, { name: string; why: string }> = {
     input_monitoring: { name: "Input Monitoring", why: "Hears the \\ key in every app." },
     accessibility: { name: "Accessibility", why: "Reads buttons and fields, and clicks and types." },
-    screen_recording: { name: "Screen Recording", why: "Sees the screen." },
     microphone: { name: "Microphone", why: "Hears your spoken request." },
   };
   let rows: Row[] = $state([]);
@@ -43,7 +42,7 @@
   </div>
   <p class="why">
     Not seeing Pebble in the list? Add it with the + button at the end of the list.<br />
-    macOS may ask you to reopen Pebble after Input Monitoring or Screen Recording.
+    macOS may ask you to reopen Pebble after Input Monitoring.
   </p>
 </main>
 

@@ -5,10 +5,7 @@ use objc2::runtime::Bool;
 use objc2_app_kit::NSWorkspace;
 use objc2_application_services::AXIsProcessTrusted;
 use objc2_av_foundation::{AVAuthorizationStatus, AVCaptureDevice, AVMediaTypeAudio};
-use objc2_core_graphics::{
-    CGPreflightListenEventAccess, CGPreflightScreenCaptureAccess, CGRequestListenEventAccess,
-    CGRequestScreenCaptureAccess,
-};
+use objc2_core_graphics::{CGPreflightListenEventAccess, CGRequestListenEventAccess};
 use objc2_foundation::{NSString, NSURL};
 
 use crate::{Permission, Permissions};
@@ -24,7 +21,6 @@ fn open_settings(p: Permission) {
     let pane = match p {
         Permission::InputMonitoring => "Privacy_ListenEvent",
         Permission::Accessibility => "Privacy_Accessibility",
-        Permission::ScreenRecording => "Privacy_ScreenCapture",
         Permission::Microphone => "Privacy_Microphone",
     };
     let url = format!("x-apple.systempreferences:com.apple.preference.security?{pane}");
@@ -47,7 +43,6 @@ impl Permissions for MacPermissions {
         match p {
             Permission::InputMonitoring => CGPreflightListenEventAccess(),
             Permission::Accessibility => unsafe { AXIsProcessTrusted() },
-            Permission::ScreenRecording => CGPreflightScreenCaptureAccess(),
             Permission::Microphone => mic_status() == AVAuthorizationStatus::Authorized,
         }
     }
@@ -58,10 +53,6 @@ impl Permissions for MacPermissions {
             Permission::Accessibility => open_settings(p),
             Permission::InputMonitoring => {
                 CGRequestListenEventAccess();
-                open_settings_soon(p);
-            }
-            Permission::ScreenRecording => {
-                CGRequestScreenCaptureAccess();
                 open_settings_soon(p);
             }
             // The microphone pane has no + button: only the system prompt can list Pebble.

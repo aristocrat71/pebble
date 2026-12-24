@@ -37,15 +37,13 @@ pub trait FrontApp {
 pub enum Permission {
     InputMonitoring,
     Accessibility,
-    ScreenRecording,
     Microphone,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 4] = [
+    pub const ALL: [Permission; 3] = [
         Permission::InputMonitoring,
         Permission::Accessibility,
-        Permission::ScreenRecording,
         Permission::Microphone,
     ];
 }
