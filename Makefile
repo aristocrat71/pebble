@@ -1,14 +1,9 @@
 # Common tasks. Run `make` for the list.
-# `make dev logger=1` also opens the debug trail at the top left of the screen.
-
-ifeq ($(logger),1)
-APP_ARGS := -- -- logger=1
-endif
 
 .PHONY: help dev check test fmt build speech-model logs
 
 help:
-	@echo "make dev [logger=1]  run Pebble; logger=1 shows the debug trail"
+	@echo "make dev             run Pebble"
 	@echo "make check           format check, build, tests and the frontend check"
 	@echo "make test            Rust unit tests"
 	@echo "make fmt             format the Rust code"
@@ -17,7 +12,7 @@ help:
 	@echo "make logs            follow Pebble's app log"
 
 dev:
-	bun run tauri dev $(APP_ARGS)
+	bun run tauri dev
 
 check:
 	./scripts/check.sh
