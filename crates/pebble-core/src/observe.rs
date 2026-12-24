@@ -35,7 +35,9 @@ pub enum TypeInto {
     Focused,
     /// No box has focus: element `n` (0-based) is the first box that is not a password field.
     Box(usize),
-    /// There is no box to type into.
+    /// The window has no text boxes, as in a terminal: keystrokes go straight to the app.
+    App,
+    /// The only boxes are password fields, which Pebble never types into.
     Nowhere,
 }
 
@@ -47,7 +49,8 @@ pub fn type_into(elements: &[Element]) -> TypeInto {
     }
     match elements.iter().position(|e| is_box(e) && !e.secure) {
         Some(n) => TypeInto::Box(n),
-        None => TypeInto::Nowhere,
+        None if elements.iter().any(is_box) => TypeInto::Nowhere,
+        None => TypeInto::App,
     }
 }
 

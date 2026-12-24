@@ -106,8 +106,8 @@ fn typing_goes_to_the_focused_box_or_else_the_first_box() {
     let mut pass = el("AXTextField", "Password", 0.0, 0.0);
     pass.secure = true;
     let mut field = el("AXTextField", "Search", 0.0, 0.0);
-    assert_eq!(type_into(&[button.clone()]), TypeInto::Nowhere);
-    assert_eq!(type_into(&[]), TypeInto::Nowhere);
+    assert_eq!(type_into(&[button.clone()]), TypeInto::App);
+    assert_eq!(type_into(&[]), TypeInto::App);
     assert_eq!(
         type_into(&[button.clone(), pass.clone()]),
         TypeInto::Nowhere

@@ -92,9 +92,9 @@ impl LiveHands {
             false => &self.elements,
         };
         match type_into(list) {
-            TypeInto::Focused => Ok(()),
+            TypeInto::Focused | TypeInto::App => Ok(()),
             TypeInto::Nowhere => {
-                Err("cannot perform action: there is no text box to type into".into())
+                Err("cannot perform action: the only text boxes are password fields".into())
             }
             TypeInto::Box(n) => match MacElements.focus(pid, &list[n]) {
                 Err(e) if e.starts_with("could not focus") => Self::click_center(&list[n]),
