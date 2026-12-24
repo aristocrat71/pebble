@@ -4,7 +4,7 @@ use std::time::Duration;
 use pebble_core::command::{Command, Direction, closest_app, tab_matches, to_screen};
 use pebble_core::gate::Context;
 use pebble_core::intent::menu_title;
-use pebble_core::observe::no_box_focused;
+use pebble_core::observe::{TypeInto, type_into};
 use pebble_core::runner::Hands;
 use pebble_platform::macos::{MacElements, MacFrontApp, MacInput, MacInspect};
 use pebble_platform::{AppRef, Element, Elements, FrontApp, Input, Inspect};
@@ -79,6 +79,30 @@ impl LiveHands {
         MacElements.press(browser.pid, &tab).is_ok()
     }
 
+    /// Focuses the first text box if none has focus. A request without the model
+    /// has no element list yet, so the window is read here.
+    fn choose_box(&self) -> Result<(), String> {
+        let pid = self.target.as_ref().ok_or("no target app")?.pid;
+        let read;
+        let list = match self.elements.is_empty() {
+            true => {
+                read = MacElements.list(pid);
+                &read
+            }
+            false => &self.elements,
+        };
+        match type_into(list) {
+            TypeInto::Focused => Ok(()),
+            TypeInto::Nowhere => {
+                Err("cannot perform action: there is no text box to type into".into())
+            }
+            TypeInto::Box(n) => match MacElements.focus(pid, &list[n]) {
+                Err(e) if e.starts_with("could not focus") => Self::click_center(&list[n]),
+                other => other,
+            },
+        }
+    }
+
     fn follow_new_front(&mut self) {
         sleep(Duration::from_millis(800));
         self.target = MacFrontApp.front();
@@ -143,10 +167,12 @@ impl Hands for LiveHands {
             Command::Drag { x1, y1, x2, y2 } => {
                 MacInput.drag(Self::point(*x1, *y1)?, Self::point(*x2, *y2)?)
             }
-            Command::Type { .. } if !self.clicked && no_box_focused(&self.elements) => {
-                Err("no text box has focus: click the box first, or use type #N".into())
+            Command::Type { text } => {
+                if !self.clicked {
+                    self.choose_box()?;
+                }
+                MacInput.type_text(text)
             }
-            Command::Type { text } => MacInput.type_text(text),
             Command::Press { keys } => MacInput.press(keys),
             Command::Scroll { direction, amount } => {
                 let n = *amount as i32;
