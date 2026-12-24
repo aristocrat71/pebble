@@ -77,7 +77,7 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
             return matched(app, &shell, run, front, commands);
         }
         Err(part) if !shell.settings.model_fallback => {
-            shell.error(&format!("Pebble does not know how to {part:?}"));
+            shell.note(app, &format!("Not understood: {part:?}"));
             run.log(Event::NotUnderstood { part })?;
             run.finish("not_understood")?;
             return Ok(());
@@ -139,6 +139,10 @@ fn matched(
         shell.run.end();
         match outcome {
             Outcome::Continue => "done".into(),
+            Outcome::Failed(e) => {
+                shell.note(app, &e);
+                format!("failed: {e}")
+            }
             end => outcome_name(&end),
         }
     };

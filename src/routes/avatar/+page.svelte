@@ -5,12 +5,21 @@
 
   let current = $state("idle");
   let question = $state("");
+  let note = $state("");
+  let noteTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function showNote(text: string) {
+    note = text;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => (note = ""), 5000);
+  }
 
   onMount(() => {
     invoke<string>("current_state").then((s) => (current = s));
     const stops = [
       listen<string>("state", (e) => (current = e.payload)),
       listen<string>("question", (e) => (question = e.payload)),
+      listen<string>("note", (e) => showNote(e.payload)),
     ];
     return () => stops.forEach((s) => s.then((f) => f()));
   });
@@ -20,6 +29,8 @@
   <div class="avatar {current}" title={current}>P</div>
   {#if current === "asking"}
     <div class="question">{question} \ yes, Esc no</div>
+  {:else if note}
+    <div class="question">{note}</div>
   {/if}
 </div>
 

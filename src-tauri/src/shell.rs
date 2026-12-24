@@ -62,4 +62,10 @@ impl Shell {
     pub fn error(&self, msg: &str) {
         let _ = self.log.write("ERROR", msg);
     }
+
+    /// Shows `msg` next to the avatar for a few seconds, and logs it.
+    pub fn note(&self, app: &AppHandle, msg: &str) {
+        self.error(msg);
+        let _ = app.emit("note", msg);
+    }
 }
