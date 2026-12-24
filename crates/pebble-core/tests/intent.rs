@@ -16,6 +16,7 @@ fn firefox_menu() -> Vec<String> {
         "Find Again",
         "Downloads",
         "Back",
+        "YouTube Music",
     ]
     .into_iter()
     .chain([
@@ -64,6 +65,7 @@ fn apps_open_by_a_close_name_and_other_names_as_websites() {
         get("open YouTube"),
         Ok(vec![url("https://www.youtube.com")])
     );
+    assert_eq!(get("open youtube music"), Ok(vec![menu("YouTube Music")]));
     assert_eq!(get("go to github.com"), Ok(vec![url("https://github.com")]));
     assert_eq!(get("open downloads"), Ok(vec![menu("Downloads")]));
 }

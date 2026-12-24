@@ -11,10 +11,12 @@ pub struct Known<'a> {
 
 const LEAD: [&str; 7] = ["please", "pebble", "hey", "can", "could", "you", "just"];
 /// Words that add nothing to which menu item or media key is meant.
-const FILLER: [&str; 13] = [
-    "the", "this", "a", "an", "my", "it", "current", "page", "music", "song", "track", "video",
-    "go",
+const FILLER: [&str; 9] = [
+    "the", "this", "a", "an", "my", "it", "current", "page", "go",
 ];
+/// Also ignored after a media word, as in "pause the music". Menu titles keep them:
+/// "YouTube Music" must not shrink to "YouTube".
+const MEDIA_WORDS: [&str; 4] = ["music", "song", "track", "video"];
 const OPEN: [&str; 5] = ["open", "launch", "start", "switch to", "go to"];
 const ORDINALS: [&str; 9] = [
     "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
@@ -142,7 +144,9 @@ fn tab(words: &[&str]) -> Option<Vec<Command>> {
 
 fn media(words: &[&str]) -> Option<Vec<Command>> {
     let (first, rest) = words.split_first()?;
-    let bare = rest.iter().all(|w| FILLER.contains(w));
+    let bare = rest
+        .iter()
+        .all(|w| FILLER.contains(w) || MEDIA_WORDS.contains(w));
     let key = match (*first, rest) {
         ("pause" | "play" | "resume" | "unpause" | "stop", _) if bare => MediaKey::PlayPause,
         ("next" | "skip", _) if bare => MediaKey::Next,
@@ -196,7 +200,8 @@ fn open(text: &str, lower: &str, known: &Known) -> Option<Vec<Command>> {
         .map(String::from)
         .collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
-    if let Some(item) = menu(&words, known.menu) {
+    // Exact only: menus also list history and window titles, such as "YouTube Music".
+    if let Some(item) = closest_item(&words, known.menu, 0) {
         return Some(vec![Command::Menu { item }]);
     }
     let site = target.to_lowercase();
@@ -222,6 +227,10 @@ pub fn menu_title(item: &str, titles: &[String]) -> Option<String> {
 
 /// The menu item that has every word of the request and the fewest others.
 pub fn menu(words: &[&str], items: &[String]) -> Option<String> {
+    closest_item(words, items, MAX_EXTRA_WORDS)
+}
+
+fn closest_item(words: &[&str], items: &[String], max_extra: usize) -> Option<String> {
     let said = content(words.iter().copied());
     if said.is_empty() {
         return None;
@@ -234,7 +243,7 @@ pub fn menu(words: &[&str], items: &[String]) -> Option<String> {
             let all = said.iter().all(|w| has.contains(w));
             let extra = has.len().saturating_sub(said.len());
             let same_start = has.first() == said.first();
-            (all && extra <= MAX_EXTRA_WORDS).then_some((extra, !same_start, item))
+            (all && extra <= max_extra).then_some((extra, !same_start, item))
         })
         .min_by_key(|(extra, other_start, _)| (*extra, *other_start))
         .map(|(_, _, item)| item.clone())
