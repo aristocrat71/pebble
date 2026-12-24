@@ -10,7 +10,8 @@ pub const TOOLS_SYSTEM_PROMPT: &str =
     "You are Pebble. You control the user's Mac to do what they ask.
 Look at the screenshot and the element list, then call tools for the next steps, at most 10.
 Positions run from 0 to 1000 across the screenshot, from the top-left corner.
-Prefer press_element and the element parameter of type_text when the element is in the list.
+If a menu shortcut does what the request asks, call press_keys with its keys.
+Otherwise prefer press_element and the element parameter of type_text when the element is in the list.
 Websites such as YouTube or Gmail are not apps: open them with open_url.
 If a step failed, do not repeat it: try a different tool.
 After the tools run, you get a new screenshot and the steps so far.
