@@ -2,6 +2,7 @@
 //! Apps and menu items come from the Mac at the time of the request, not from a list here.
 
 use crate::command::{Command, Direction, MediaKey, closest_app, parse_keys};
+use crate::observe::{Element, is_text_box};
 
 /// What the Mac offers right now: installed apps and the front app's menu item titles.
 pub struct Known<'a> {
@@ -21,6 +22,8 @@ const OPEN: [&str; 5] = ["open", "launch", "start", "switch to", "go to"];
 const ORDINALS: [&str; 9] = [
     "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
 ];
+/// Said after "click" to name the kind of element, not its label: "click the search bar".
+const ROLE_WORDS: [&str; 6] = ["button", "link", "box", "bar", "field", "icon"];
 /// A menu item may have this many words that the request did not say.
 const MAX_EXTRA_WORDS: usize = 2;
 
@@ -77,6 +80,9 @@ fn one(part: &str, known: &Known) -> Option<Vec<Command>> {
     if let Some(t) = typed(text, first) {
         return Some(vec![t]);
     }
+    if first == "click" && !rest.is_empty() {
+        return click(text.split_once(' ')?.1, known);
+    }
     if first == "define" && !rest.is_empty() {
         let query: Vec<String> = text.split_whitespace().map(encode).collect();
         let url = format!("https://www.google.com/search?q={}", query.join("+"));
@@ -96,6 +102,56 @@ fn one(part: &str, known: &Known) -> Option<Vec<Command>> {
         .or_else(|| open(text, &lower, known))
         .or_else(|| menu(&words, known.menu).map(|item| vec![Command::Menu { item }]))
         .or_else(|| back_forward(&words))
+}
+
+/// The label runs to the end, so "click search and type lofi" is split here: at an
+/// "and" whose second half is a command of its own.
+fn click(said: &str, known: &Known) -> Option<Vec<Command>> {
+    if let Some((label, after)) = said.split_once(" and ")
+        && let Some(more) = one(after, known)
+    {
+        let mut out = click(label, known)?;
+        out.extend(more);
+        return Some(out);
+    }
+    let words: Vec<&str> = said
+        .split_whitespace()
+        .filter(|w| !matches!(w.to_lowercase().as_str(), "on" | "the"))
+        .collect();
+    let label = match words.split_last() {
+        Some((last, rest))
+            if !rest.is_empty() && ROLE_WORDS.contains(&last.to_lowercase().as_str()) =>
+        {
+            rest.join(" ")
+        }
+        _ => words.join(" "),
+    };
+    (!label.is_empty()).then(|| vec![Command::ClickLabel { label }])
+}
+
+/// The element `label` names, as an index into `elements`: an exact label first, then
+/// the label with every word said and the fewest others. A text box wins a tie with
+/// a button, as "click search" means the search field; then the first in reading order.
+pub fn element_named(label: &str, elements: &[Element]) -> Option<usize> {
+    let bare = |t: &str| t.trim_end_matches(['…', '.']).trim().to_lowercase();
+    let lower = label.to_lowercase();
+    let said = content(lower.split_whitespace());
+    if said.is_empty() {
+        return None;
+    }
+    elements
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| {
+            let exact = bare(&e.label) == bare(label);
+            let lower = e.label.to_lowercase();
+            let has = content(lower.split(|c: char| !c.is_alphanumeric()));
+            let all = said.iter().all(|w| has.contains(w));
+            let extra = has.len().saturating_sub(said.len());
+            (exact || all).then_some((!exact, extra, !is_text_box(e), i))
+        })
+        .min()
+        .map(|(.., i)| i)
 }
 
 /// "next page" is forward and "previous page" is back, as in a browser.

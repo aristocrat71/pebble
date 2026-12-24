@@ -1,5 +1,6 @@
 use pebble_core::command::{Command, Direction, MediaKey};
-use pebble_core::intent::{Known, understand};
+use pebble_core::intent::{Known, element_named, understand};
+use pebble_core::observe::Element;
 
 fn apps() -> Vec<String> {
     ["Firefox", "kitty", "Notes", "odyn", "Finder"]
@@ -219,4 +220,64 @@ fn next_and_previous_page_go_forward_and_back() {
     assert_eq!(understand("next page", &known), Ok(vec![keys("cmd+]")]));
     assert_eq!(understand("last page", &known), Ok(vec![keys("cmd+[")]));
     assert_eq!(understand("next", &known), Ok(vec![media(MediaKey::Next)]));
+}
+
+fn click(label: &str) -> Command {
+    Command::ClickLabel {
+        label: label.into(),
+    }
+}
+
+#[test]
+fn click_names_an_element_by_its_label() {
+    assert_eq!(get("click search"), Ok(vec![click("search")]));
+    assert_eq!(get("click on the search bar"), Ok(vec![click("search")]));
+    assert_eq!(get("click Sign in button"), Ok(vec![click("Sign in")]));
+    assert_eq!(get("click button"), Ok(vec![click("button")]));
+    assert_eq!(
+        get("click search and type lofi"),
+        Ok(vec![
+            click("search"),
+            Command::Type {
+                text: "lofi".into()
+            }
+        ])
+    );
+    assert_eq!(
+        get("click terms and conditions"),
+        Ok(vec![click("terms and conditions")])
+    );
+    assert_eq!(get("click"), Err("click".into()));
+}
+
+fn el(role: &str, label: &str) -> Element {
+    Element {
+        role: role.into(),
+        label: label.into(),
+        value: None,
+        x: 0.0,
+        y: 0.0,
+        w: 10.0,
+        h: 10.0,
+        secure: false,
+        selected: false,
+        focused: false,
+    }
+}
+
+#[test]
+fn an_exact_label_wins_then_a_text_box_then_reading_order() {
+    let youtube = [
+        el("AXTextField", "Search with Google or enter address"),
+        el("AXLink", "Home"),
+        el("AXButton", "Search"),
+        el("AXComboBox", "Search"),
+        el("AXButton", "Sign in"),
+        el("AXLink", "Sign in"),
+    ];
+    assert_eq!(element_named("search", &youtube), Some(3));
+    assert_eq!(element_named("sign in", &youtube), Some(4));
+    assert_eq!(element_named("address", &youtube), Some(0));
+    assert_eq!(element_named("settings", &youtube), None);
+    assert_eq!(element_named("", &youtube), None);
 }
