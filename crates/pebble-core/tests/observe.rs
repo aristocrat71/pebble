@@ -1,6 +1,6 @@
 use pebble_core::observe::{
-    Element, MAX_LISTING, MAX_SHORTCUTS, Shortcut, drop_repeats, listing, listing_with,
-    no_box_focused, shortcut_line,
+    Element, MAX_LISTING, MAX_SHORTCUTS, Shortcut, TypeInto, drop_repeats, listing, listing_with,
+    shortcut_line, type_into,
 };
 
 fn el(role: &str, label: &str, x: f64, y: f64) -> Element {
@@ -101,12 +101,19 @@ fn shortcuts_are_cut_and_take_room_from_the_elements() {
 }
 
 #[test]
-fn typing_needs_a_focused_box_only_when_the_list_has_boxes() {
+fn typing_goes_to_the_focused_box_or_else_the_first_box() {
     let button = el("AXButton", "Send", 0.0, 0.0);
+    let mut pass = el("AXTextField", "Password", 0.0, 0.0);
+    pass.secure = true;
     let mut field = el("AXTextField", "Search", 0.0, 0.0);
-    assert!(!no_box_focused(&[button.clone()]));
-    assert!(!no_box_focused(&[]));
-    assert!(no_box_focused(&[button.clone(), field.clone()]));
+    assert_eq!(type_into(&[button.clone()]), TypeInto::Nowhere);
+    assert_eq!(type_into(&[]), TypeInto::Nowhere);
+    assert_eq!(
+        type_into(&[button.clone(), pass.clone()]),
+        TypeInto::Nowhere
+    );
+    let list = [button.clone(), pass.clone(), field.clone()];
+    assert_eq!(type_into(&list), TypeInto::Box(2));
     field.focused = true;
-    assert!(!no_box_focused(&[button, field]));
+    assert_eq!(type_into(&[button, pass, field]), TypeInto::Focused);
 }

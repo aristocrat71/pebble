@@ -28,13 +28,27 @@ pub struct Element {
 /// About 3.5 characters make a token, so this keeps the list near 1300 tokens.
 pub const MAX_LISTING: usize = 4500;
 
-/// True if the list has a text box and none has keyboard focus: typed text would be lost.
-/// Apps with no boxes in the list, such as terminals, take typing as it is.
-pub fn no_box_focused(elements: &[Element]) -> bool {
+/// Where typed text goes, chosen from the front window's elements.
+#[derive(Debug, PartialEq)]
+pub enum TypeInto {
+    /// A text box already has keyboard focus.
+    Focused,
+    /// No box has focus: element `n` (0-based) is the first box that is not a password field.
+    Box(usize),
+    /// There is no box to type into.
+    Nowhere,
+}
+
+pub fn type_into(elements: &[Element]) -> TypeInto {
     let boxes = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"];
-    let mut fields = elements.iter().filter(|e| boxes.contains(&e.role.as_str()));
-    let any = fields.clone().next().is_some();
-    any && !fields.any(|e| e.focused)
+    let is_box = |e: &Element| boxes.contains(&e.role.as_str());
+    if elements.iter().any(|e| is_box(e) && e.focused) {
+        return TypeInto::Focused;
+    }
+    match elements.iter().position(|e| is_box(e) && !e.secure) {
+        Some(n) => TypeInto::Box(n),
+        None => TypeInto::Nowhere,
+    }
 }
 
 /// A menu item of the front app and the keys that choose it, as `press` takes them.
