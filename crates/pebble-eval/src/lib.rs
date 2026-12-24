@@ -1,7 +1,7 @@
 //! Evaluation cases: saved turns with the answers that count as right.
 
 use pebble_core::command::{Command, from_screen};
-use pebble_core::observe::{Element, listing};
+use pebble_core::observe::{Element, Shortcut, listing_with};
 use serde::{Deserialize, Serialize};
 
 /// One saved turn. `frame.jpg` sits next to `case.json` in the case's folder.
@@ -14,6 +14,8 @@ pub struct Case {
     pub app: String,
     pub screen: (f64, f64),
     pub elements: Vec<Element>,
+    #[serde(default)]
+    pub shortcuts: Vec<Shortcut>,
     /// Any one of these passes. Only the reply's first command is graded.
     pub expect: Vec<Expect>,
     #[serde(default)]
@@ -62,7 +64,12 @@ pub enum Expect {
 
 impl Case {
     pub fn listing(&self) -> String {
-        listing(&self.app, &mut self.elements.clone(), self.screen)
+        listing_with(
+            &self.app,
+            &mut self.elements.clone(),
+            self.screen,
+            &self.shortcuts,
+        )
     }
 
     /// The element's box on the model's scale.
@@ -128,21 +135,4 @@ impl Case {
             _ => false,
         }
     }
-}
-
-/// True if a command of the newest turn in a saved history ran. Pebble skips the
-/// completion check otherwise. A line cut short counts as ran.
-pub fn last_turn_ran(history: &str) -> bool {
-    let turn = |l: &str| l.split(':').next().map(str::to_string);
-    let Some(last) = history.lines().last().and_then(turn) else {
-        return false;
-    };
-    history
-        .lines()
-        .filter(|l| turn(l).as_ref() == Some(&last) && l.starts_with("turn "))
-        .any(|l| {
-            !l.contains("-> failed:")
-                && !l.contains("-> not a command")
-                && !l.contains("commands did not run")
-        })
 }

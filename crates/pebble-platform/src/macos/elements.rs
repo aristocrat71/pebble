@@ -153,6 +153,10 @@ fn find(pid: i32, wanted: &Element) -> Result<CFRetained<AXUIElement>, String> {
 }
 
 impl Elements for MacElements {
+    fn shortcuts(&self, pid: i32) -> Vec<crate::Shortcut> {
+        super::menus::shortcuts(pid)
+    }
+
     fn list(&self, pid: i32) -> Vec<Element> {
         walk(pid).into_iter().map(|(_, e)| e).collect()
     }

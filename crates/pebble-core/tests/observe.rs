@@ -1,4 +1,7 @@
-use pebble_core::observe::{Element, MAX_LISTING, drop_repeats, listing};
+use pebble_core::observe::{
+    Element, MAX_LISTING, MAX_SHORTCUTS, Shortcut, drop_repeats, listing, listing_with,
+    no_box_focused, shortcut_line,
+};
 
 fn el(role: &str, label: &str, x: f64, y: f64) -> Element {
     Element {
@@ -61,4 +64,49 @@ fn repeats_are_kept_twice() {
     drop_repeats(&mut elements);
     assert_eq!(elements.len(), 3);
     assert_eq!(elements[2].role, "AXLink");
+}
+
+fn sc(item: &str, keys: &str) -> Shortcut {
+    Shortcut {
+        item: item.into(),
+        keys: keys.into(),
+    }
+}
+
+#[test]
+fn shortcuts_come_before_the_elements_on_one_line() {
+    let mut elements = vec![el("AXButton", "Back", 0.0, 0.0)];
+    let shortcuts = [sc("New Tab", "cmd+t"), sc("Close Tab", "cmd+w")];
+    let text = listing_with("Firefox", &mut elements, (1000.0, 500.0), &shortcuts);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines[1],
+        "Menu shortcuts (item keys): New Tab cmd+t; Close Tab cmd+w"
+    );
+    assert_eq!(lines[3], "#1 Button \"Back\" at 10,10");
+    assert_eq!(shortcut_line(&[]), "");
+}
+
+#[test]
+fn shortcuts_are_cut_and_take_room_from_the_elements() {
+    let many: Vec<Shortcut> = (0..300)
+        .map(|i| sc(&format!("Item {i}"), "cmd+k"))
+        .collect();
+    assert!(shortcut_line(&many).len() <= MAX_SHORTCUTS + 40);
+    let mut elements: Vec<Element> = (0..500)
+        .map(|i| el("AXLink", &format!("link {i}"), 1.0, 1.0))
+        .collect();
+    let text = listing_with("Firefox", &mut elements, (1000.0, 500.0), &many);
+    assert!(text.len() < MAX_LISTING + 200);
+}
+
+#[test]
+fn typing_needs_a_focused_box_only_when_the_list_has_boxes() {
+    let button = el("AXButton", "Send", 0.0, 0.0);
+    let mut field = el("AXTextField", "Search", 0.0, 0.0);
+    assert!(!no_box_focused(&[button.clone()]));
+    assert!(!no_box_focused(&[]));
+    assert!(no_box_focused(&[button.clone(), field.clone()]));
+    field.focused = true;
+    assert!(!no_box_focused(&[button, field]));
 }

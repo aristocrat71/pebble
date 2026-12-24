@@ -1,3 +1,4 @@
+use pebble_core::command::Dialect;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
@@ -12,6 +13,9 @@ pub struct ModelConfig {
     pub timeout_secs: u64,
     /// Off sends `reasoning_effort: "none"`, which Ollama honors. Off is about 5x faster.
     pub thinking: bool,
+    /// The prompt and reply format: `pebble`, or `tools` for models trained on
+    /// function calling, such as Holo3.1.
+    pub dialect: Dialect,
 }
 
 impl Default for ModelConfig {
@@ -22,6 +26,7 @@ impl Default for ModelConfig {
             model: "qwen3.5:4b-q4_K_M".into(),
             timeout_secs: 120,
             thinking: false,
+            dialect: Dialect::Pebble,
         }
     }
 }

@@ -28,6 +28,44 @@ pub struct Element {
 /// About 3.5 characters make a token, so this keeps the list near 1300 tokens.
 pub const MAX_LISTING: usize = 4500;
 
+/// True if the list has a text box and none has keyboard focus: typed text would be lost.
+/// Apps with no boxes in the list, such as terminals, take typing as it is.
+pub fn no_box_focused(elements: &[Element]) -> bool {
+    let boxes = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"];
+    let mut fields = elements.iter().filter(|e| boxes.contains(&e.role.as_str()));
+    let any = fields.clone().next().is_some();
+    any && !fields.any(|e| e.focused)
+}
+
+/// A menu item of the front app and the keys that choose it, as `press` takes them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Shortcut {
+    pub item: String,
+    pub keys: String,
+}
+
+/// The shortcuts share the listing's size limit, so they take room from the elements.
+pub const MAX_SHORTCUTS: usize = 1200;
+
+/// One line, in menu order, cut at `MAX_SHORTCUTS` characters. Empty if there are none.
+pub fn shortcut_line(shortcuts: &[Shortcut]) -> String {
+    let mut line = String::new();
+    for s in shortcuts {
+        let part = format!("{} {}; ", s.item, s.keys);
+        if line.len() + part.len() > MAX_SHORTCUTS {
+            break;
+        }
+        line.push_str(&part);
+    }
+    match line.is_empty() {
+        true => line,
+        false => format!(
+            "Menu shortcuts (item keys): {}\n",
+            line.trim_end_matches("; ")
+        ),
+    }
+}
+
 /// Keeps two of each role and label, such as a "Close tab" button on every tab.
 pub fn drop_repeats(elements: &mut Vec<Element>) {
     let mut seen = HashMap::new();
@@ -41,8 +79,21 @@ pub fn drop_repeats(elements: &mut Vec<Element>) {
 /// The numbered list as the model reads it, positions on the model's 0 to 1000 scale.
 /// Elements past the size limit are dropped from `elements` too, so `#N` only names listed ones.
 pub fn listing(app: &str, elements: &mut Vec<Element>, screen: (f64, f64)) -> String {
-    let mut out =
-        format!("Front app: {app}\nElements (number, role, label, center from 0 to 1000):\n");
+    listing_with(app, elements, screen, &[])
+}
+
+/// `listing`, with the front app's menu shortcuts above the elements.
+pub fn listing_with(
+    app: &str,
+    elements: &mut Vec<Element>,
+    screen: (f64, f64),
+    shortcuts: &[Shortcut],
+) -> String {
+    // Shortcuts first: after a long element list, the model overlooked them.
+    let mut out = format!(
+        "Front app: {app}\n{}Elements (number, role, label, center from 0 to 1000):\n",
+        shortcut_line(shortcuts)
+    );
     for (i, e) in elements.iter().enumerate() {
         let (cx, cy) = from_screen(e.x + e.w / 2.0, e.y + e.h / 2.0, screen.0, screen.1);
         let role = e.role.trim_start_matches("AX");

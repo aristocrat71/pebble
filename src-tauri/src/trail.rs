@@ -70,10 +70,6 @@ fn line(event: &Event) -> Option<Line> {
                 format!("{app}, {} elements{marked}", elements.len()),
             )
         }
-        Event::DoneCheck { answer, ms, .. } => (
-            "thinks",
-            format!("complete? {} ({:.1} s)", answer.trim(), *ms as f64 / 1000.0),
-        ),
         Event::ModelReply { text, ms, .. } => (
             "thinks",
             format!("{} ({:.1} s)", text.trim(), *ms as f64 / 1000.0),

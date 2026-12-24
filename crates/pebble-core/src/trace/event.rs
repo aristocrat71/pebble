@@ -33,12 +33,6 @@ pub enum Event {
         reply_tokens: Option<u64>,
         ms: u64,
     },
-    /// The answer to `agent::done_question`, asked with this step's screenshot.
-    DoneCheck {
-        question: String,
-        answer: String,
-        ms: u64,
-    },
     ModelError {
         error: String,
     },
@@ -95,6 +89,9 @@ pub enum Event {
         screen_w: f64,
         screen_h: f64,
         elements: Vec<crate::observe::Element>,
+        /// The front app's menu shortcuts. Missing in traces from before they were read.
+        #[serde(default)]
+        shortcuts: Vec<crate::observe::Shortcut>,
     },
     /// Physical memory once per turn, read after the model answered.
     Memory {

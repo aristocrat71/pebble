@@ -1,4 +1,5 @@
-use pebble_core::agent::{History, MAX_TURNS, Turns, turn_prompt};
+use pebble_core::agent::{History, MAX_TURNS, Repeats, Turns, turn_prompt};
+use pebble_core::command::{Command, Direction};
 use pebble_core::trace::Event;
 
 fn result(command: &str, error: Option<&str>) -> Event {
@@ -52,7 +53,7 @@ fn turn_prompt_has_request_history_and_list() {
         &h.text(),
         "Front app: Finder\n#1 Button \"Back\" at 10,10\n",
     );
-    assert!(p.starts_with("Request: open Downloads\n\nSteps so far (ok means the command ran, not that it worked):\nturn 1: open app Finder -> ok\n\nFront app: Finder"));
+    assert!(p.starts_with("Request: open Downloads\n\nSteps so far (ok means the command ran):\nturn 1: open app Finder -> ok\n\nFront app: Finder"));
 }
 
 #[test]
@@ -70,25 +71,6 @@ fn two_empty_turns_in_a_row_end_the_run() {
     assert!(t.had_commands(true));
     assert!(t.had_commands(false));
     assert!(!t.had_commands(false));
-}
-
-#[test]
-fn only_a_clear_yes_ends_the_run() {
-    use pebble_core::agent::says_yes;
-    for yes in ["yes", "Yes", " YES\n", "Yes."] {
-        assert!(says_yes(yes), "{yes:?}");
-    }
-    for no in ["no", "", "yes no", "yesterday", "press #7"] {
-        assert!(!says_yes(no), "{no:?}");
-    }
-}
-
-#[test]
-fn the_done_question_has_the_request_and_steps() {
-    let q = pebble_core::agent::done_question("switch to trellis", "turn 1: press #7 -> ok");
-    assert!(q.starts_with("Request: switch to trellis"));
-    assert!(q.contains("turn 1: press #7 -> ok"));
-    assert!(q.ends_with("Answer yes or no."));
 }
 
 #[test]
@@ -116,4 +98,30 @@ fn history_names_the_element_a_command_used() {
          turn 1: press #2 -> failed: there is no element #2\n\
          turn 1: press enter -> ok"
     );
+}
+
+#[test]
+fn the_same_commands_twice_in_a_row_are_a_repeat() {
+    let click = vec![Command::Click { x: 486, y: 179 }];
+    let typed = vec![Command::Type { text: "hi".into() }];
+    let mut r = Repeats::default();
+    assert!(!r.again(&click));
+    assert!(r.again(&click));
+    assert!(!r.again(&typed));
+    assert!(!r.again(&click));
+    assert!(!r.again(&[]));
+    assert!(!r.again(&[]));
+}
+
+#[test]
+fn scrolling_and_waiting_may_repeat() {
+    let scroll = vec![Command::Scroll {
+        direction: Direction::Down,
+        amount: 5,
+    }];
+    let mut r = Repeats::default();
+    assert!(!r.again(&scroll));
+    assert!(!r.again(&scroll));
+    assert!(!r.again(&[Command::Wait { ms: 1000 }]));
+    assert!(!r.again(&[Command::Wait { ms: 1000 }]));
 }

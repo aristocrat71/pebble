@@ -80,28 +80,40 @@ impl History {
 }
 
 /// Small models follow rules at the end of the message far better than in the system prompt.
-const REMINDER: &str = "Reply with commands only. Mac apps open with open app NAME. Websites open with open url, never by typing in the address bar. Do not repeat a failed step. Write done alone if the request is complete.";
+const REMINDER: &str = "Reply with commands only. Mac apps open with open app NAME. Websites open with open url, never by typing in the address bar. Do not repeat a failed step. If a step so far is ok and pressed or typed what the request asks for, the request is complete: write done alone. Never press the same button again, it would undo the step.";
 
 /// The user message of one turn. The screenshot goes with it as an image.
 /// `history` is `History::text`, or the same text saved in a trace.
 pub fn turn_prompt(request: &str, history: &str, listing: &str) -> String {
     format!(
-        "Request: {request}\n\nSteps so far (ok means the command ran, not that it worked):\n{history}\n\n{listing}\n{REMINDER}"
+        "Request: {request}\n\nSteps so far (ok means the command ran):\n{history}\n\n{listing}\n{REMINDER}"
     )
 }
 
-/// A separate yes/no question asked before each turn after commands ran. Small models
-/// rarely choose done among commands, but judge "is it complete?" well. No element list: it hurt.
-pub fn done_question(request: &str, history: &str) -> String {
+/// The user message for a model that answers with tool calls.
+pub fn tools_turn(request: &str, history: &str, listing: &str) -> String {
     format!(
-        "Request: {request}\n\nSteps so far:\n{history}\n\nLook at the screen. Is the request complete now? Answer yes or no."
+        "Request: {request}\n\nSteps so far (ok means the command ran, not that it worked):\n{history}\n\n{listing}\nCall tools for the next steps. Call done alone if the request is complete."
     )
 }
 
-/// True only for a clear yes, so an odd reply keeps the run going.
-pub fn says_yes(reply: &str) -> bool {
-    let reply = reply.trim().to_lowercase();
-    reply == "yes" || reply.starts_with("yes.") || reply.starts_with("yes,")
+/// Remembers the last turn's commands, to stop a run that does the same thing again.
+#[derive(Debug, Default)]
+pub struct Repeats {
+    last: Vec<Command>,
+}
+
+impl Repeats {
+    /// True if `commands` are the last turn's again. Scrolling and waiting may repeat:
+    /// a long page or a slow load needs them more than once.
+    pub fn again(&mut self, commands: &[Command]) -> bool {
+        let may_repeat = commands
+            .iter()
+            .all(|c| matches!(c, Command::Scroll { .. } | Command::Wait { .. }));
+        let again = !commands.is_empty() && !may_repeat && self.last == commands;
+        self.last = commands.to_vec();
+        again
+    }
 }
 
 /// Counts turns and decides when the loop must end.

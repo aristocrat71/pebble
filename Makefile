@@ -12,7 +12,7 @@ help:
 	@echo "make check           format check, build, tests and the frontend check"
 	@echo "make test            Rust unit tests"
 	@echo "make fmt             format the Rust code"
-	@echo "make eval [only=ID]  run the eval cases against the local model"
+	@echo "make eval [only=ID] [model=NAME] [dialect=tools]  run the eval cases"
 	@echo "make build           build the app bundle"
 	@echo "make speech-model    download the speech model"
 	@echo "make logs            follow Pebble's app log"
@@ -30,7 +30,7 @@ fmt:
 	cargo fmt --all
 
 eval:
-	cargo run -q -p pebble-eval -- run $(if $(only),--only $(only))
+	cargo run -q -p pebble-eval -- run $(if $(only),--only $(only)) $(if $(model),--model $(model)) $(if $(dialect),--dialect $(dialect))
 
 build:
 	bun run tauri build

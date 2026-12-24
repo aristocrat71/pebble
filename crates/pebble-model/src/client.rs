@@ -26,11 +26,19 @@ impl Message {
 
     /// Text with one JPEG image, as a base64 data URL.
     pub fn with_image(role: &str, text: &str, jpeg: &[u8]) -> Self {
+        Self::image_message(role, text, jpeg, false)
+    }
+
+    /// Text and one JPEG image, the image first when `image_first`. Holo3.1 answers
+    /// in prose, not tool calls, when the text comes first.
+    pub fn image_message(role: &str, text: &str, jpeg: &[u8], image_first: bool) -> Self {
         let url = format!("data:image/jpeg;base64,{}", BASE64.encode(jpeg));
-        let content = json!([
-            { "type": "text", "text": text },
-            { "type": "image_url", "image_url": { "url": url } },
-        ]);
+        let text = json!({ "type": "text", "text": text });
+        let image = json!({ "type": "image_url", "image_url": { "url": url } });
+        let content = match image_first {
+            true => json!([image, text]),
+            false => json!([text, image]),
+        };
         Self {
             role: role.into(),
             content,
@@ -66,6 +74,7 @@ pub struct ModelClient {
     endpoint: Url,
     model: String,
     thinking: bool,
+    tools: Option<Value>,
     http: reqwest::Client,
 }
 
@@ -87,6 +96,7 @@ impl ModelClient {
             endpoint,
             model: config.model.clone(),
             thinking: config.thinking,
+            tools: config.dialect.tools(),
             http,
         })
     }
@@ -106,6 +116,18 @@ impl ModelClient {
         });
         if !self.thinking {
             body["reasoning_effort"] = json!("none");
+        }
+        if let Some(tools) = &self.tools {
+            body["tools"] = tools.clone();
+        }
+        body
+    }
+
+    /// A body without tools, for a plain question such as the completion check.
+    pub fn question_body(&self, messages: &[Message]) -> Value {
+        let mut body = self.body(messages);
+        if let Some(obj) = body.as_object_mut() {
+            obj.remove("tools");
         }
         body
     }
@@ -138,11 +160,28 @@ fn classify(e: reqwest::Error) -> ModelError {
 
 pub fn parse_reply(text: &str, elapsed: Duration) -> Result<Reply, ModelError> {
     let v: Value = serde_json::from_str(text).map_err(|e| ModelError::BadReply(e.to_string()))?;
-    let content = v["choices"][0]["message"]["content"]
-        .as_str()
-        .ok_or_else(|| ModelError::BadReply("no choices[0].message.content".into()))?;
+    let message = &v["choices"][0]["message"];
+    let calls = message["tool_calls"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let mut text = match message["content"].as_str() {
+        Some(c) => c.to_string(),
+        None if !calls.is_empty() => String::new(),
+        None => return Err(ModelError::BadReply("no choices[0].message.content".into())),
+    };
+    // Each call goes into the text as a <tool_call> block, so the trace keeps it.
+    for call in calls {
+        let f = &call["function"];
+        let args = match &f["arguments"] {
+            Value::String(s) => serde_json::from_str(s).unwrap_or(json!(s)),
+            other => other.clone(),
+        };
+        let call = json!({"name": f["name"], "arguments": args});
+        text.push_str(&format!("\n<tool_call>\n{call}\n</tool_call>"));
+    }
     Ok(Reply {
-        text: content.to_string(),
+        text: text.trim().to_string(),
         prompt_tokens: v["usage"]["prompt_tokens"].as_u64(),
         reply_tokens: v["usage"]["completion_tokens"].as_u64(),
         ms: elapsed.as_millis() as u64,

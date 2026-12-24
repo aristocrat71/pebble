@@ -14,7 +14,9 @@ open url URL            open a website, such as YouTube, in the browser
 wait MS                 wait MS milliseconds, at most 10000
 done                    the request is complete
 
-Prefer press #N and type #N when the element is in the list.
+If a menu shortcut does what the request asks, press its keys.
+Otherwise prefer press #N and type #N when the element is in the list.
+Before type "text", click the text box, or use type #N to do both.
 To copy text, select it with drag, then press cmd+c.
 Websites such as YouTube or Gmail are not apps: open them with open url.
 open url switches to the site's tab if one is open, or opens a new tab.
