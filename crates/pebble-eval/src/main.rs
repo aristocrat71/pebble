@@ -1,4 +1,4 @@
-//! pebble-eval run [--model NAME] [--open-model NAME] [--base-url URL] [--dialect pebble|tools] [--only TEXT]
+//! pebble-eval run [--model NAME] [--base-url URL] [--dialect pebble|tools] [--only TEXT]
 //! pebble-eval add RUN_FOLDER STEP CASE_ID EXPECT_JSON
 //! Cases live in ~/Library/Application Support/Pebble/evals, outside the repository,
 //! because they hold the owner's screenshots.
@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use pebble_core::command::Dialect;
-use pebble_core::queue::{StepKind, plan};
 use pebble_eval::{Case, Expect};
 use pebble_model::{Message, ModelClient, ModelConfig};
 use serde_json::{Value, json};
@@ -29,7 +28,7 @@ async fn main() {
     let result = match args.first().map(String::as_str) {
         Some("run") => run(&args).await,
         Some("add") if args.len() == 5 => add(&args[1], &args[2], &args[3], &args[4]),
-        _ => Err("usage: pebble-eval run [--model NAME] [--open-model NAME] [--base-url URL] [--dialect pebble|tools] [--only TEXT]\n       pebble-eval add RUN_FOLDER STEP CASE_ID EXPECT_JSON".into()),
+        _ => Err("usage: pebble-eval run [--model NAME] [--base-url URL] [--dialect pebble|tools] [--only TEXT]\n       pebble-eval add RUN_FOLDER STEP CASE_ID EXPECT_JSON".into()),
     };
     if let Err(e) = result {
         eprintln!("{e}");
@@ -56,15 +55,6 @@ async fn run(args: &[String]) -> Result<(), String> {
     let only = flag(args, "--only").unwrap_or_default();
     config.dialect = dialect;
     let client = ModelClient::new(&config).map_err(|e| e.to_string())?;
-    // As in Pebble: an open step goes to this model, in the tools format.
-    let opener = match flag(args, "--open-model") {
-        Some(model) => {
-            let mut c = config.clone();
-            (c.model, c.dialect) = (model, Dialect::Tools);
-            Some(ModelClient::new(&c).map_err(|e| e.to_string())?)
-        }
-        None => None,
-    };
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(evals_dir().join("cases"))
         .map_err(|e| format!("no cases yet: {e}"))?
         .filter_map(|e| Some(e.ok()?.path()))
@@ -81,20 +71,7 @@ async fn run(args: &[String]) -> Result<(), String> {
             continue;
         }
         let jpeg = std::fs::read(dir.join("frame.jpg")).map_err(|e| e.to_string())?;
-        // Only a first turn is known to be in the first step: later turns use the main model.
-        let steps = plan(&case.request);
-        let first_turn = matches!(case.history.as_str(), "" | "none yet");
-        let (client, dialect, ask) = match &opener {
-            Some(o) if first_turn && steps[0].kind == StepKind::Open => {
-                let ask = match steps.len() {
-                    1 => steps[0].text.clone(),
-                    _ => format!("{} (part of: {})", steps[0].text, case.request),
-                };
-                (o, Dialect::Tools, ask)
-            }
-            _ => (&client, dialect, case.request.clone()),
-        };
-        let prompt = dialect.turn(&ask, &case.history, &case.listing());
+        let prompt = dialect.turn(&case.request, &case.history, &case.listing());
         let body = client.body(&[
             Message::new("system", dialect.system_prompt()),
             Message::image_message("user", &prompt, &jpeg, dialect.image_first()),

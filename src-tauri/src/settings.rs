@@ -9,8 +9,6 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct Settings {
     pub model: ModelConfig,
-    /// If set, steps that open or switch to something go to this model, such as Holo3.1.
-    pub open_model: Option<ModelConfig>,
     /// The Parakeet GGUF file. `scripts/fetch-speech-model.sh` puts it here.
     pub speech_model: PathBuf,
     /// Off by default: commands are only described. On: Pebble clicks and types for real.
@@ -39,7 +37,6 @@ impl Default for Settings {
         let models = Path::new(&home).join("Library/Application Support/Pebble/models");
         Self {
             model: ModelConfig::default(),
-            open_model: None,
             speech_model: models.join("parakeet-tdt-0.6b-v2-Q8_0.gguf"),
             live: false,
         }

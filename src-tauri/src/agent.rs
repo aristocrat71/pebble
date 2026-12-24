@@ -2,7 +2,6 @@ use chrono::Utc;
 use pebble_core::State;
 use pebble_core::agent::{History, MAX_EMPTY_TURNS, MAX_TURNS, Turns};
 use pebble_core::command::{Command, Dialect, Parsed, describe};
-use pebble_core::queue::{Step, StepKind, plan};
 use pebble_core::runner::{Control, Outcome, run_batch};
 use pebble_core::trace::{Event, InputKind, Run, prune};
 use pebble_model::{Message, ModelClient, ModelConfig, without_images};
@@ -58,16 +57,20 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
             text: input.text.clone(),
         })?;
     }
-    let main = match Brain::new(&shell.settings.model) {
+    let brain = match Brain::new(&shell.settings.model) {
         Ok(b) => b,
         Err(e) => return finish_with_error(run, &shell, e.to_string()),
     };
-    let opener = match shell.settings.open_model.as_ref().map(Brain::new) {
-        Some(Err(e)) => return finish_with_error(run, &shell, e.to_string()),
-        other => other.and_then(Result::ok),
-    };
     shell.run.begin();
-    let end = queue(app, &shell, &mut run, &main, opener.as_ref(), &input.text);
+    let mut agent = Agent {
+        shell: &shell,
+        run: &mut run,
+        hands: LiveHands::new(MacFrontApp.front()),
+        control: AppControl(app.clone()),
+        history: History::default(),
+        turn: 0,
+    };
+    let end = agent.turns(&brain, &input.text);
     shell.run.end();
     let end = end?;
     shell.info(&format!("run ended: {end}"));
@@ -90,67 +93,13 @@ impl Brain {
     }
 }
 
-/// Runs the request's steps in order. With an open model set, steps that open or
-/// switch to something go to it. A step that does not end in done stops the queue.
-fn queue(
-    app: &AppHandle,
-    shell: &Shell,
-    run: &mut Run,
-    main: &Brain,
-    opener: Option<&Brain>,
-    request: &str,
-) -> std::io::Result<String> {
-    let steps = match opener {
-        Some(_) => plan(request),
-        None => vec![Step {
-            kind: StepKind::Act,
-            text: request.to_string(),
-        }],
-    };
-    let of = steps.len() as u32;
-    let mut agent = Agent {
-        shell,
-        run,
-        hands: LiveHands::new(MacFrontApp.front()),
-        control: AppControl(app.clone()),
-        history: History::default(),
-        turn: 0,
-    };
-    for (i, step) in steps.iter().enumerate() {
-        let opening = step.kind == StepKind::Open;
-        let brain = match opener {
-            Some(o) if opening => o,
-            _ => main,
-        };
-        agent.run.log(Event::QueueStep {
-            n: i as u32 + 1,
-            of,
-            kind: if opening { "open" } else { "act" }.into(),
-            text: step.text.clone(),
-            model: brain.client.model().into(),
-        })?;
-        let ask = match of {
-            1 => step.text.clone(),
-            _ => format!("{} (part of: {request})", step.text),
-        };
-        let end = match opening && opener.is_some() {
-            true => agent.open_step(brain, &ask)?,
-            false => agent.act_step(brain, &ask)?,
-        };
-        if end != "done" {
-            return Ok(end);
-        }
-    }
-    Ok("done".into())
-}
-
 /// How one turn ended: its commands ran (some may have failed), or the run must end.
 enum Turn {
-    Ran { commands: bool, ok: bool },
+    Ran { commands: bool },
     End(String),
 }
 
-/// What the turns of one run share across the steps of its queue.
+/// What the turns of one run share.
 struct Agent<'a> {
     shell: &'a Shell,
     run: &'a mut Run,
@@ -161,17 +110,8 @@ struct Agent<'a> {
 }
 
 impl Agent<'_> {
-    /// One turn: opening needs no loop, and the next step looks at the screen anyway.
-    fn open_step(&mut self, brain: &Brain, request: &str) -> std::io::Result<String> {
-        Ok(match self.one_turn(brain, request)? {
-            Turn::End(end) => end,
-            Turn::Ran { ok: true, .. } => "done".into(),
-            Turn::Ran { .. } => "failed: nothing in the open step ran".into(),
-        })
-    }
-
     /// Turns until the model writes done, or a limit is reached.
-    fn act_step(&mut self, brain: &Brain, request: &str) -> std::io::Result<String> {
+    fn turns(&mut self, brain: &Brain, request: &str) -> std::io::Result<String> {
         let mut turns = Turns::default();
         loop {
             if turns.next().is_none() {
@@ -279,10 +219,8 @@ impl Agent<'_> {
         }
         self.history.set_elements(elements.clone());
         self.hands.set_elements(elements);
-        let mut ok = false;
         let (history, run) = (&mut self.history, &mut *self.run);
         let outcome = run_batch(&parsed.commands, &mut self.hands, &self.control, &mut |e| {
-            ok |= matches!(e, Event::ExecutionResult { ok: true, .. });
             history.record(n, &e);
             let _ = run.log(e);
         });
@@ -290,7 +228,6 @@ impl Agent<'_> {
             // A failed step goes into the history, and the model tries another way.
             Outcome::Continue | Outcome::Failed(_) => Turn::Ran {
                 commands: !parsed.commands.is_empty(),
-                ok,
             },
             end => Turn::End(outcome_name(&end)),
         })

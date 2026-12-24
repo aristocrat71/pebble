@@ -33,14 +33,6 @@ pub enum Event {
         reply_tokens: Option<u64>,
         ms: u64,
     },
-    /// Step `n` of `of` from `queue::plan` starts, run by `model`.
-    QueueStep {
-        n: u32,
-        of: u32,
-        kind: String,
-        text: String,
-        model: String,
-    },
     ModelError {
         error: String,
     },

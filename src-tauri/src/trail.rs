@@ -70,16 +70,6 @@ fn line(event: &Event) -> Option<Line> {
                 format!("{app}, {} elements{marked}", elements.len()),
             )
         }
-        Event::QueueStep {
-            n,
-            of,
-            kind,
-            text,
-            model,
-        } => (
-            "plans",
-            format!("step {n} of {of}, {kind} with {model}: {text}"),
-        ),
         Event::ModelReply { text, ms, .. } => (
             "thinks",
             format!("{} ({:.1} s)", text.trim(), *ms as f64 / 1000.0),
