@@ -2,9 +2,6 @@
 
 #[cfg(target_os = "macos")]
 pub mod macos;
-mod shot;
-
-pub use shot::{SHOT_WIDTH, Shot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HotKey {
@@ -86,13 +83,8 @@ pub trait Inspect {
     fn window_title(&self, pid: i32) -> String;
 }
 
-pub trait Screen {
-    /// The main display, downscaled to `SHOT_WIDTH` pixels wide.
-    fn capture(&self) -> Result<Shot, String>;
-}
-
 pub use pebble_core::command::MediaKey;
-pub use pebble_core::observe::{Element, Shortcut};
+pub use pebble_core::observe::Element;
 
 pub trait Elements {
     /// The front window's buttons, links and fields, in screen order.
@@ -101,16 +93,8 @@ pub trait Elements {
     fn press(&self, pid: i32, el: &Element) -> Result<(), String>;
     /// Finds `el` again and gives it keyboard focus.
     fn focus(&self, pid: i32, el: &Element) -> Result<(), String>;
-    /// The app's menu items that have a keyboard shortcut.
-    fn shortcuts(&self, pid: i32) -> Vec<Shortcut>;
     /// The titles of the app's enabled menu items.
     fn menu_items(&self, pid: i32) -> Vec<String>;
     /// Chooses the enabled menu item with this title.
     fn press_menu(&self, pid: i32, title: &str) -> Result<(), String>;
-}
-
-pub trait Memory {
-    fn pebble_mb(&self) -> u64;
-    /// Summed over every model server process, such as Ollama's app and its runner.
-    fn model_server_mb(&self) -> u64;
 }
