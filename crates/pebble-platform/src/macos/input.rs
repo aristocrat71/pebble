@@ -117,9 +117,11 @@ impl Input for MacInput {
     }
 
     fn type_text(&self, text: &str) -> Result<(), String> {
-        let units: Vec<u16> = text.encode_utf16().collect();
-        // Apps drop long unicode strings in one event, so send small chunks.
-        for chunk in units.chunks(16) {
+        // One character per event: terminals read only the first character of an event,
+        // so "make dev" sent in one event arrived as "m".
+        let mut buf = [0u16; 2];
+        for ch in text.chars() {
+            let chunk = ch.encode_utf16(&mut buf);
             for down in [true, false] {
                 let event = CGEvent::new_keyboard_event(None, 0, down);
                 if let Some(e) = &event {
@@ -133,7 +135,7 @@ impl Input for MacInput {
                 }
                 post(event)?;
             }
-            sleep(Duration::from_millis(10));
+            sleep(Duration::from_millis(4));
         }
         Ok(())
     }
