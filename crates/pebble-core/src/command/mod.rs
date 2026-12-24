@@ -110,6 +110,10 @@ pub enum Command {
     Wait {
         ms: u32,
     },
+    /// Clicks the front window's element with this label, found when it runs.
+    ClickLabel {
+        label: String,
+    },
     /// Chooses the front app's menu item with this title.
     Menu {
         item: String,
@@ -155,6 +159,7 @@ pub fn parse_line(line: &str) -> Option<Result<Command, String>> {
     Some(match word.as_str() {
         // Small models often write click #N for an element.
         "click" if rest.starts_with('#') => element(rest).map(|n| Command::PressElement { n }),
+        "click" if rest.starts_with('"') => quoted(rest).map(|label| Command::ClickLabel { label }),
         "click" => click(rest),
         "drag" => drag(rest),
         "type" if rest.starts_with('#') => type_element(rest),

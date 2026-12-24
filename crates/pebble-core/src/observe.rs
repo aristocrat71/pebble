@@ -33,9 +33,14 @@ pub enum TypeInto {
     Nowhere,
 }
 
-pub fn type_into(elements: &[Element]) -> TypeInto {
+/// A field that takes typed text.
+pub fn is_text_box(e: &Element) -> bool {
     let boxes = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"];
-    let is_box = |e: &Element| boxes.contains(&e.role.as_str());
+    boxes.contains(&e.role.as_str())
+}
+
+pub fn type_into(elements: &[Element]) -> TypeInto {
+    let is_box = is_text_box;
     if elements.iter().any(|e| is_box(e) && e.focused) {
         return TypeInto::Focused;
     }

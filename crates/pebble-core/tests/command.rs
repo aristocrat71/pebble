@@ -301,4 +301,10 @@ fn menu_and_media_parse() {
     );
     assert!(bad("media louder").contains("playpause"));
     assert!(bad("menu New Tab").contains("quoted"));
+    assert_eq!(
+        one("click \"Search\""),
+        Command::ClickLabel {
+            label: "Search".into()
+        }
+    );
 }

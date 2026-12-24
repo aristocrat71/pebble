@@ -159,3 +159,16 @@ fn risky_menu_items_need_a_yes_and_empty_trash_is_blocked() {
     assert_eq!(verdict("menu \"New Tab\"", &app("Firefox")), Verdict::Allow);
     assert_eq!(verdict("media playpause", &finder), Verdict::Allow);
 }
+
+#[test]
+fn clicks_by_label_need_a_yes_when_either_label_is_risky() {
+    assert!(confirms(verdict("click \"delete\"", &app("Finder"))));
+    assert!(confirms(verdict(
+        "click \"account\"",
+        &label("Delete Account")
+    )));
+    assert_eq!(
+        verdict("click \"Search\"", &label("Search")),
+        Verdict::Allow
+    );
+}

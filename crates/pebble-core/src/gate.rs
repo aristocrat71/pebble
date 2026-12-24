@@ -81,6 +81,13 @@ pub fn check(cmd: &Command, ctx: &Context) -> Verdict {
             }
         }
         Command::Press { keys } => press(keys, ctx),
+        // The label said and the label found can differ: "click delete" may find "Delete Account".
+        Command::ClickLabel { label } => {
+            match risky_word(label).or_else(|| ctx.label.as_deref().and_then(risky_word)) {
+                Some(word) => Verdict::Confirm(format!("the element {label:?} has {word:?}")),
+                None => Verdict::Allow,
+            }
+        }
         Command::Menu { item } => match risky_word(item) {
             Some(word) => Verdict::Confirm(format!("the menu item {item:?} has {word:?}")),
             None => Verdict::Allow,
