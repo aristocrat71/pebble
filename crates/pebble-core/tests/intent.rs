@@ -15,6 +15,7 @@ fn firefox_menu() -> Vec<String> {
         "Find in Page…",
         "Find Again",
         "Downloads",
+        "Back",
     ]
     .into_iter()
     .chain([
@@ -170,4 +171,16 @@ fn a_menu_item_is_found_by_title_or_by_its_words() {
         Some("Close Tab")
     );
     assert_eq!(menu_title("print", &items), None);
+}
+
+#[test]
+fn back_uses_the_menu_item_or_else_the_mac_keys() {
+    assert_eq!(get("go back"), Ok(vec![menu("Back")]));
+    let (apps, none) = (apps(), Vec::new());
+    let known = Known {
+        apps: &apps,
+        menu: &none,
+    };
+    assert_eq!(understand("back", &known), Ok(vec![keys("cmd+[")]));
+    assert_eq!(understand("go forward", &known), Ok(vec![keys("cmd+]")]));
 }

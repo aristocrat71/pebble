@@ -11,8 +11,9 @@ pub struct Known<'a> {
 
 const LEAD: [&str; 7] = ["please", "pebble", "hey", "can", "could", "you", "just"];
 /// Words that add nothing to which menu item or media key is meant.
-const FILLER: [&str; 12] = [
+const FILLER: [&str; 13] = [
     "the", "this", "a", "an", "my", "it", "current", "page", "music", "song", "track", "video",
+    "go",
 ];
 const OPEN: [&str; 5] = ["open", "launch", "start", "switch to", "go to"];
 const ORDINALS: [&str; 9] = [
@@ -83,6 +84,16 @@ fn one(part: &str, known: &Known) -> Option<Vec<Command>> {
         .or_else(|| scroll(first, rest))
         .or_else(|| open(text, &lower, known))
         .or_else(|| menu(&words, known.menu).map(|item| vec![Command::Menu { item }]))
+        .or_else(|| back_forward(&words))
+}
+
+/// Back and forward without a menu item: the standard Mac keys.
+fn back_forward(words: &[&str]) -> Option<Vec<Command>> {
+    match content(words.iter().copied()).as_slice() {
+        [w] if w == "back" => Some(vec![press("cmd+[")]),
+        [w] if w == "forward" => Some(vec![press("cmd+]")]),
+        _ => None,
+    }
 }
 
 fn typed(text: &str, first: &str) -> Option<Command> {
