@@ -5,6 +5,7 @@ mod input;
 mod keycodes;
 mod keys;
 mod memory;
+mod menus;
 mod permissions;
 mod screen;
 
@@ -14,5 +15,6 @@ pub use front::MacFrontApp;
 pub use input::{MacInput, PEBBLE_MARK};
 pub use keys::MacKeys;
 pub use memory::MacMemory;
+pub use menus::menu_keys;
 pub use permissions::MacPermissions;
 pub use screen::MacScreen;

@@ -90,7 +90,7 @@ pub trait Screen {
     fn capture(&self) -> Result<Shot, String>;
 }
 
-pub use pebble_core::observe::Element;
+pub use pebble_core::observe::{Element, Shortcut};
 
 pub trait Elements {
     /// The front window's buttons, links and fields, in screen order.
@@ -99,6 +99,8 @@ pub trait Elements {
     fn press(&self, pid: i32, el: &Element) -> Result<(), String>;
     /// Finds `el` again and gives it keyboard focus.
     fn focus(&self, pid: i32, el: &Element) -> Result<(), String>;
+    /// The app's menu items that have a keyboard shortcut.
+    fn shortcuts(&self, pid: i32) -> Vec<Shortcut>;
 }
 
 pub trait Memory {
