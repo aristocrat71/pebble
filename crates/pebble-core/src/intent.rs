@@ -168,3 +168,76 @@ fn scroll(first: &str, rest: &[&str]) -> Option<Vec<Command>> {
         .min(50);
     Some(vec![Command::Scroll { direction, amount }])
 }
+
+/// An installed app first, then a menu item, then a website: "open youtube" is youtube.com.
+fn open(text: &str, lower: &str, known: &Known) -> Option<Vec<Command>> {
+    let verb = OPEN.iter().find(|v| lower.starts_with(&format!("{v} ")))?;
+    let target = text.get(verb.len()..)?.trim();
+    let target = target.strip_prefix("the ").unwrap_or(target);
+    let target = target.strip_suffix(" app").unwrap_or(target).trim();
+    if let Some(app) = closest_app(target, known.apps) {
+        let name = app.to_string();
+        return Some(vec![Command::OpenApp { name }]);
+    }
+    let words: Vec<String> = target
+        .to_lowercase()
+        .split_whitespace()
+        .map(String::from)
+        .collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    if let Some(item) = menu(&words, known.menu) {
+        return Some(vec![Command::Menu { item }]);
+    }
+    let site = target.to_lowercase();
+    let url = match () {
+        _ if site.contains('.') && !site.contains(' ') => format!("https://{site}"),
+        _ if !site.is_empty() && site.chars().all(char::is_alphanumeric) => {
+            format!("https://www.{site}.com")
+        }
+        _ => return None,
+    };
+    Some(vec![Command::OpenUrl { url }])
+}
+
+/// The menu item that `item` names: its exact title, or the closest by `menu`.
+pub fn menu_title(item: &str, titles: &[String]) -> Option<String> {
+    let bare = |t: &str| t.trim_end_matches(['…', '.']).trim().to_lowercase();
+    if let Some(t) = titles.iter().find(|t| bare(t) == bare(item)) {
+        return Some(t.clone());
+    }
+    let lower = item.to_lowercase();
+    menu(&lower.split_whitespace().collect::<Vec<_>>(), titles)
+}
+
+/// The menu item that has every word of the request and the fewest others.
+pub fn menu(words: &[&str], items: &[String]) -> Option<String> {
+    let said = content(words.iter().copied());
+    if said.is_empty() {
+        return None;
+    }
+    items
+        .iter()
+        .filter_map(|item| {
+            let lower = item.to_lowercase();
+            let has = content(lower.split(|c: char| !c.is_alphanumeric()));
+            let all = said.iter().all(|w| has.contains(w));
+            let extra = has.len().saturating_sub(said.len());
+            let same_start = has.first() == said.first();
+            (all && extra <= MAX_EXTRA_WORDS).then_some((extra, !same_start, item))
+        })
+        .min_by_key(|(extra, other_start, _)| (*extra, *other_start))
+        .map(|(_, _, item)| item.clone())
+}
+
+/// Lowercase words without filler, with a plural "s" dropped so "bookmarks" finds "bookmark".
+fn content<'a>(words: impl Iterator<Item = &'a str>) -> Vec<String> {
+    words
+        .filter(|w| !w.is_empty() && !FILLER.contains(w))
+        .map(
+            |w| match w.len() > 3 && w.ends_with('s') && !w.ends_with("ss") {
+                true => w[..w.len() - 1].to_string(),
+                false => w.to_string(),
+            },
+        )
+        .collect()
+}
