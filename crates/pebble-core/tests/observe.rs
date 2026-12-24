@@ -74,13 +74,16 @@ fn sc(item: &str, keys: &str) -> Shortcut {
 }
 
 #[test]
-fn shortcuts_come_after_the_elements_on_one_line() {
+fn shortcuts_come_before_the_elements_on_one_line() {
     let mut elements = vec![el("AXButton", "Back", 0.0, 0.0)];
     let shortcuts = [sc("New Tab", "cmd+t"), sc("Close Tab", "cmd+w")];
     let text = listing_with("Firefox", &mut elements, (1000.0, 500.0), &shortcuts);
-    assert!(text.ends_with(
-        "#1 Button \"Back\" at 10,10\nMenu shortcuts (item keys): New Tab cmd+t; Close Tab cmd+w\n"
-    ));
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines[1],
+        "Menu shortcuts (item keys): New Tab cmd+t; Close Tab cmd+w"
+    );
+    assert_eq!(lines[3], "#1 Button \"Back\" at 10,10");
     assert_eq!(shortcut_line(&[]), "");
 }
 

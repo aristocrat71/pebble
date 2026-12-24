@@ -73,17 +73,18 @@ pub fn listing(app: &str, elements: &mut Vec<Element>, screen: (f64, f64)) -> St
     listing_with(app, elements, screen, &[])
 }
 
-/// `listing`, then the front app's menu shortcuts.
+/// `listing`, with the front app's menu shortcuts above the elements.
 pub fn listing_with(
     app: &str,
     elements: &mut Vec<Element>,
     screen: (f64, f64),
     shortcuts: &[Shortcut],
 ) -> String {
-    let line = shortcut_line(shortcuts);
-    let budget = MAX_LISTING - line.len();
-    let mut out =
-        format!("Front app: {app}\nElements (number, role, label, center from 0 to 1000):\n");
+    // Shortcuts first: after a long element list, the model overlooked them.
+    let mut out = format!(
+        "Front app: {app}\n{}Elements (number, role, label, center from 0 to 1000):\n",
+        shortcut_line(shortcuts)
+    );
     for (i, e) in elements.iter().enumerate() {
         let (cx, cy) = from_screen(e.x + e.w / 2.0, e.y + e.h / 2.0, screen.0, screen.1);
         let role = e.role.trim_start_matches("AX");
@@ -105,13 +106,12 @@ pub fn listing_with(
             out.push_str(" (focused)");
         }
         out.push('\n');
-        if out.len() > budget {
+        if out.len() > MAX_LISTING {
             let left = elements.len() - (i + 1);
             out.push_str(&format!("({left} more elements not listed)\n"));
             elements.truncate(i + 1);
             break;
         }
     }
-    out.push_str(&line);
     out
 }
