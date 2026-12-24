@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use pebble_core::command::{Command, Direction, closest_app, tab_matches, to_screen};
 use pebble_core::gate::Context;
+use pebble_core::intent::menu_title;
 use pebble_core::observe::no_box_focused;
 use pebble_core::runner::Hands;
 use pebble_platform::macos::{MacElements, MacFrontApp, MacInput, MacInspect};
@@ -94,6 +95,7 @@ fn acts_on_screen(cmd: &Command) -> bool {
             | Command::Scroll { .. }
             | Command::PressElement { .. }
             | Command::TypeElement { .. }
+            | Command::Menu { .. }
     )
 }
 
@@ -186,6 +188,13 @@ impl Hands for LiveHands {
                 }
                 MacInput.type_text(text)
             }
+            Command::Menu { item } => {
+                let pid = self.target.as_ref().ok_or("no target app")?.pid;
+                let title = menu_title(item, &MacElements.menu_items(pid))
+                    .ok_or_else(|| format!("no menu item of the front app matches {item:?}"))?;
+                MacElements.press_menu(pid, &title)
+            }
+            Command::Media { key } => MacInput.media_key(*key),
             Command::Wait { .. } | Command::Done => Ok(()),
         }
     }

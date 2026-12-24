@@ -93,6 +93,8 @@ fn line(event: &Event) -> Option<Line> {
         Event::BatchCut { dropped } => ("does", format!("screen changed, {dropped} skipped")),
         Event::LiveRefused { reason } => ("error", reason.clone()),
         Event::LimitReached { limit } => ("end", format!("limit: {limit}")),
+        Event::Matched { ms } => ("thinks", format!("matched without the model in {ms} ms")),
+        Event::NotUnderstood { part } => ("error", format!("not understood: {part}")),
         Event::RunFinished { outcome } => ("end", outcome.clone()),
         _ => return None,
     };

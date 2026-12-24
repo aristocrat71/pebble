@@ -2,11 +2,12 @@ use chrono::Utc;
 use pebble_core::State;
 use pebble_core::agent::{History, MAX_EMPTY_TURNS, MAX_TURNS, Repeats, Turns};
 use pebble_core::command::{Command, Dialect, Parsed, describe};
+use pebble_core::intent::{Known, understand};
 use pebble_core::runner::{Control, Outcome, run_batch};
 use pebble_core::trace::{Event, InputKind, Run, prune};
 use pebble_model::{Message, ModelClient, ModelConfig, without_images};
-use pebble_platform::macos::{MacFrontApp, MacMemory};
-use pebble_platform::{Element, FrontApp, Memory};
+use pebble_platform::macos::{MacElements, MacFrontApp, MacInput, MacMemory};
+use pebble_platform::{AppRef, Element, Elements, FrontApp, Input as _, Memory};
 use tauri::{AppHandle, Manager};
 
 use crate::control::AppControl;
@@ -57,6 +58,28 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
             text: input.text.clone(),
         })?;
     }
+    let started = std::time::Instant::now();
+    let front = MacFrontApp.front();
+    let apps = MacInput.installed_apps();
+    let menu = front.as_ref().map(|a| MacElements.menu_items(a.pid));
+    let known = Known {
+        apps: &apps,
+        menu: &menu.unwrap_or_default(),
+    };
+    match understand(&input.text, &known) {
+        Ok(commands) => {
+            let ms = started.elapsed().as_millis() as u64;
+            run.log(Event::Matched { ms })?;
+            return matched(app, &shell, run, front, commands);
+        }
+        Err(part) if !shell.settings.model_fallback => {
+            shell.error(&format!("Pebble does not know how to {part:?}"));
+            run.log(Event::NotUnderstood { part })?;
+            run.finish("not_understood")?;
+            return Ok(());
+        }
+        Err(part) => run.log(Event::NotUnderstood { part })?,
+    }
     let brain = match Brain::new(&shell.settings.model) {
         Ok(b) => b,
         Err(e) => return finish_with_error(run, &shell, e.to_string()),
@@ -74,6 +97,47 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
     let end = agent.turns(&brain, &input.text);
     shell.run.end();
     let end = end?;
+    shell.info(&format!("run ended: {end}"));
+    run.finish(&end)?;
+    Ok(())
+}
+
+/// Runs a request that matched known phrases: no screenshot and no model, but the same
+/// dry run, stop key and safety gate as a model's commands.
+fn matched(
+    app: &AppHandle,
+    shell: &Shell,
+    mut run: Run,
+    front: Option<AppRef>,
+    commands: Vec<Command>,
+) -> std::io::Result<()> {
+    let parsed = Parsed {
+        commands: commands.into_iter().map(|c| (describe(&c), c)).collect(),
+        ..Parsed::default()
+    };
+    log_parsed(&mut run, &parsed)?;
+    let end = if !shell.settings.live {
+        dry_run(&mut run, shell, &parsed.commands, &[])?;
+        "dry_run".to_string()
+    } else if !shell.keys_ok.load(std::sync::atomic::Ordering::SeqCst) {
+        shell.error("live mode refused: the stop key is not available");
+        run.log(Event::LiveRefused {
+            reason: "the stop key (Esc twice) is not available".into(),
+        })?;
+        dry_run(&mut run, shell, &parsed.commands, &[])?;
+        "live_refused".to_string()
+    } else {
+        let (mut hands, control) = (LiveHands::new(front), AppControl(app.clone()));
+        shell.run.begin();
+        let outcome = run_batch(&parsed.commands, &mut hands, &control, &mut |e| {
+            let _ = run.log(e);
+        });
+        shell.run.end();
+        match outcome {
+            Outcome::Continue => "done".into(),
+            end => outcome_name(&end),
+        }
+    };
     shell.info(&format!("run ended: {end}"));
     run.finish(&end)?;
     Ok(())

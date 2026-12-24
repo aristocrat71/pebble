@@ -13,6 +13,8 @@ pub struct Settings {
     pub speech_model: PathBuf,
     /// Off by default: commands are only described. On: Pebble clicks and types for real.
     pub live: bool,
+    /// Off by default: a request that matches no known phrase is refused. On: the model tries it.
+    pub model_fallback: bool,
 }
 
 impl Settings {
@@ -39,6 +41,7 @@ impl Default for Settings {
             model: ModelConfig::default(),
             speech_model: models.join("parakeet-tdt-0.6b-v2-Q8_0.gguf"),
             live: false,
+            model_fallback: false,
         }
     }
 }

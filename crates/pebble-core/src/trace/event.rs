@@ -79,6 +79,14 @@ pub enum Event {
     FrameSkipped {
         reason: String,
     },
+    /// The request matched known phrases, so it runs without the model.
+    Matched {
+        ms: u64,
+    },
+    /// No known phrase matched this part of the request.
+    NotUnderstood {
+        part: String,
+    },
     LimitReached {
         limit: String,
     },
