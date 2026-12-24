@@ -1,0 +1,170 @@
+//! Turns a request into commands by its words alone, with no model and no screenshot.
+//! Apps and menu items come from the Mac at the time of the request, not from a list here.
+
+use crate::command::{Command, Direction, MediaKey, closest_app, parse_keys};
+
+/// What the Mac offers right now: installed apps and the front app's menu item titles.
+pub struct Known<'a> {
+    pub apps: &'a [String],
+    pub menu: &'a [String],
+}
+
+const LEAD: [&str; 7] = ["please", "pebble", "hey", "can", "could", "you", "just"];
+/// Words that add nothing to which menu item or media key is meant.
+const FILLER: [&str; 12] = [
+    "the", "this", "a", "an", "my", "it", "current", "page", "music", "song", "track", "video",
+];
+const OPEN: [&str; 5] = ["open", "launch", "start", "switch to", "go to"];
+const ORDINALS: [&str; 9] = [
+    "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
+];
+/// A menu item may have this many words that the request did not say.
+const MAX_EXTRA_WORDS: usize = 2;
+
+/// The commands for `request` in order, or the first part that matched nothing.
+pub fn understand(request: &str, known: &Known) -> Result<Vec<Command>, String> {
+    let mut out: Vec<Command> = Vec::new();
+    let joined = request
+        .replace(", then ", " then ")
+        .replace(" and then ", " then ");
+    for part in joined.split([';', '\n']).flat_map(|p| p.split(" then ")) {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        if let Some(cmds) = one(part, known) {
+            out.extend(cmds);
+            continue;
+        }
+        // After "open firefox", the menus are Firefox's, which can only be read once it is open.
+        let opened = |c: &Command| matches!(c, Command::OpenApp { .. } | Command::OpenUrl { .. });
+        if out.iter().any(opened) {
+            out.push(Command::Menu {
+                item: part.to_string(),
+            });
+            continue;
+        }
+        // "pause and mute": split at "and" only when the whole part matched nothing.
+        let pieces: Vec<&str> = part.split(" and ").map(str::trim).collect();
+        if pieces.len() < 2 {
+            return Err(part.to_string());
+        }
+        for piece in pieces {
+            out.extend(one(piece, known).ok_or_else(|| piece.to_string())?);
+        }
+    }
+    match out.is_empty() {
+        true => Err(request.trim().to_string()),
+        false => Ok(out),
+    }
+}
+
+fn one(part: &str, known: &Known) -> Option<Vec<Command>> {
+    let mut text = part.trim().trim_end_matches(['.', '!', '?', ',']).trim();
+    while let Some((first, rest)) = text.split_once(' ') {
+        let first = first.to_lowercase();
+        if !LEAD.contains(&first.trim_end_matches(',')) {
+            break;
+        }
+        text = rest.trim();
+    }
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower.split_whitespace().collect();
+    let (&first, rest) = words.split_first()?;
+    if let Some(t) = typed(text, first) {
+        return Some(vec![t]);
+    }
+    if matches!(first, "press" | "hit") {
+        let keys = parse_keys(&rest.join("+")).ok()?;
+        return Some(vec![Command::Press { keys }]);
+    }
+    tab(&words)
+        .or_else(|| media(&words))
+        .or_else(|| scroll(first, rest))
+        .or_else(|| open(text, &lower, known))
+        .or_else(|| menu(&words, known.menu).map(|item| vec![Command::Menu { item }]))
+}
+
+fn typed(text: &str, first: &str) -> Option<Command> {
+    if !matches!(first, "type" | "write" | "dictate") {
+        return None;
+    }
+    let rest = text.split_once(' ')?.1.trim();
+    let rest = rest.strip_prefix("out ").unwrap_or(rest);
+    let quotes = ['"', '\'', '“', '”', '‘', '’'];
+    let content = rest.trim_matches(quotes).trim();
+    (!content.is_empty()).then(|| Command::Type {
+        text: content.to_string(),
+    })
+}
+
+fn press(keys: &str) -> Command {
+    Command::Press {
+        keys: keys.split('+').map(String::from).collect(),
+    }
+}
+
+fn tab(words: &[&str]) -> Option<Vec<Command>> {
+    if !words.contains(&"tab") {
+        return None;
+    }
+    if words.contains(&"next") {
+        return Some(vec![press("ctrl+tab")]);
+    }
+    if words.contains(&"previous") {
+        return Some(vec![press("ctrl+shift+tab")]);
+    }
+    // "1st", "3rd": the number without its ending.
+    let number = |w: &str| {
+        let digits = w.trim_end_matches(char::is_alphabetic);
+        digits.parse::<usize>().ok().filter(|n| (1..=9).contains(n))
+    };
+    let n = words
+        .iter()
+        .find_map(|w| match ORDINALS.iter().position(|o| o == w) {
+            Some(i) => Some(i + 1),
+            None if *w == "last" => Some(9),
+            None => number(w),
+        })?;
+    Some(vec![press(&format!("cmd+{n}"))])
+}
+
+fn media(words: &[&str]) -> Option<Vec<Command>> {
+    let (first, rest) = words.split_first()?;
+    let bare = rest.iter().all(|w| FILLER.contains(w));
+    let key = match (*first, rest) {
+        ("pause" | "play" | "resume" | "unpause" | "stop", _) if bare => MediaKey::PlayPause,
+        ("next" | "skip", _) if bare => MediaKey::Next,
+        ("previous" | "prev", _) if bare => MediaKey::Previous,
+        ("mute" | "unmute", _) if bare => MediaKey::Mute,
+        ("volume" | "turn", ["up"] | ["it", "up"]) | ("louder", []) => MediaKey::VolumeUp,
+        ("volume" | "turn", ["down"] | ["it", "down"]) | ("quieter" | "softer", []) => {
+            MediaKey::VolumeDown
+        }
+        _ => return None,
+    };
+    let times = match key {
+        MediaKey::VolumeUp | MediaKey::VolumeDown => 2,
+        _ => 1,
+    };
+    Some(vec![Command::Media { key }; times])
+}
+
+fn scroll(first: &str, rest: &[&str]) -> Option<Vec<Command>> {
+    if first != "scroll" {
+        return None;
+    }
+    let direction = match rest.first().copied().unwrap_or("down") {
+        "up" => Direction::Up,
+        "down" => Direction::Down,
+        "left" => Direction::Left,
+        "right" => Direction::Right,
+        _ => return None,
+    };
+    let amount = rest
+        .get(1)
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(10)
+        .min(50);
+    Some(vec![Command::Scroll { direction, amount }])
+}

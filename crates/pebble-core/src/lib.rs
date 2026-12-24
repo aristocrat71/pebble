@@ -3,6 +3,7 @@
 pub mod agent;
 pub mod command;
 pub mod gate;
+pub mod intent;
 pub mod observe;
 pub mod runner;
 pub mod state;
