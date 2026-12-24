@@ -9,6 +9,8 @@ fn command_is_on_unless_the_no_command_bit_is_set() {
         Some("cmd+shift+t")
     );
     assert_eq!(menu_keys(Some("F"), 4 | 8, None).as_deref(), Some("ctrl+f"));
+    assert_eq!(menu_keys(Some("F"), 16 | 8, None).as_deref(), Some("fn+f"));
+    assert_eq!(menu_keys(Some("C"), 28, None).as_deref(), Some("fn+ctrl+c"));
     assert_eq!(
         menu_keys(Some("1"), 2, None).as_deref(),
         Some("cmd+option+1")

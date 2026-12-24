@@ -58,14 +58,14 @@ fn children(el: &AXUIElement) -> Vec<CFRetained<AXUIElement>> {
 }
 
 /// A menu item's shortcut as `press` takes it, such as `cmd+shift+t`. The modifier bits
-/// and glyph numbers are macOS's own: shift 1, option 2, control 4, no command 8.
+/// and glyph numbers are macOS's own: shift 1, option 2, control 4, no command 8, fn 16.
 pub fn menu_keys(ch: Option<&str>, modifiers: i64, glyph: Option<i64>) -> Option<String> {
     let key = match ch.and_then(|c| c.chars().next()) {
         Some(c) => char_key(c)?,
         None => glyph_key(glyph?)?,
     };
     let mut keys: Vec<&str> = Vec::new();
-    for (bit, name) in [(4, "ctrl"), (2, "option"), (1, "shift")] {
+    for (bit, name) in [(16, "fn"), (4, "ctrl"), (2, "option"), (1, "shift")] {
         if modifiers & bit != 0 {
             keys.push(name);
         }
