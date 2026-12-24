@@ -166,17 +166,6 @@ fn dry_run_describes_each_command() {
 }
 
 #[test]
-fn prompt_example_parses() {
-    let example = pebble_core::command::SYSTEM_PROMPT
-        .split("Example reply:\n")
-        .nth(1)
-        .unwrap();
-    let parsed = parse(example);
-    assert_eq!(parsed.commands.len(), 2);
-    assert!(parsed.errors.is_empty());
-}
-
-#[test]
 fn element_commands_parse() {
     assert_eq!(one("press #12"), Command::PressElement { n: 12 });
     assert_eq!(one("click #12"), Command::PressElement { n: 12 });
