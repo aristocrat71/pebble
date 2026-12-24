@@ -69,7 +69,11 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
     match understand(&input.text, &known) {
         Ok(commands) => {
             let ms = started.elapsed().as_millis() as u64;
-            run.log(Event::Matched { ms })?;
+            let commands_said = commands.iter().map(describe).collect();
+            run.log(Event::Matched {
+                commands: commands_said,
+                ms,
+            })?;
             return matched(app, &shell, run, front, commands);
         }
         Err(part) if !shell.settings.model_fallback => {

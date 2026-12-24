@@ -81,6 +81,8 @@ pub enum Event {
     },
     /// The request matched known phrases, so it runs without the model.
     Matched {
+        /// What will run, one description per command.
+        commands: Vec<String>,
         ms: u64,
     },
     /// No known phrase matched this part of the request.
