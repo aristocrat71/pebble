@@ -133,9 +133,17 @@ fn matched(
     } else {
         let (mut hands, control) = (LiveHands::new(front), AppControl(app.clone()));
         shell.run.begin();
-        let outcome = run_batch(&parsed.commands, &mut hands, &control, &mut |e| {
-            let _ = run.log(e);
-        });
+        // One at a time: the runner skips the rest of a batch after an open, because a
+        // model's numbers and positions go stale. Matched commands look things up as they run.
+        let mut outcome = Outcome::Continue;
+        for one in parsed.commands.chunks(1) {
+            outcome = run_batch(one, &mut hands, &control, &mut |e| {
+                let _ = run.log(e);
+            });
+            if outcome != Outcome::Continue {
+                break;
+            }
+        }
         shell.run.end();
         match outcome {
             Outcome::Continue => "done".into(),
