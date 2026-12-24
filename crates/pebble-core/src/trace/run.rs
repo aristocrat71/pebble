@@ -15,8 +15,7 @@ pub struct Run {
     dir: PathBuf,
     trace: File,
     step: u32,
-    pub(super) bytes: u64,
-    pub(super) frame_bytes: u64,
+    bytes: u64,
     run_bytes: u64,
     capped: bool,
     watcher: Option<Box<dyn FnMut(&Event) + Send>>,
@@ -50,7 +49,6 @@ impl Run {
                         trace,
                         step: 0,
                         bytes: 0,
-                        frame_bytes: limits.frame_bytes,
                         run_bytes: limits.run_bytes,
                         capped: false,
                         watcher: None,
@@ -85,12 +83,12 @@ impl Run {
         self.step
     }
 
-    /// Bytes this run has written so far, trace and frames together.
+    /// Bytes this run has written so far.
     pub fn bytes(&self) -> u64 {
         self.bytes
     }
 
-    pub(super) fn has_room(&self, n: u64) -> bool {
+    fn has_room(&self, n: u64) -> bool {
         self.bytes + n <= self.run_bytes
     }
 
@@ -106,7 +104,7 @@ impl Run {
         }
         let small = matches!(
             event,
-            Event::LimitReached { .. } | Event::FrameSkipped { .. } | Event::RunFinished { .. }
+            Event::LimitReached { .. } | Event::RunFinished { .. }
         );
         let line = self.line(event);
         if !small && !self.has_room(line.len() as u64) {

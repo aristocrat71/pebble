@@ -58,14 +58,6 @@ pub enum Event {
         ok: bool,
         error: Option<String>,
     },
-    FrameSaved {
-        file: String,
-        bytes: u64,
-        quality: u8,
-    },
-    FrameSkipped {
-        reason: String,
-    },
     /// The request matched known phrases, so it runs without the model.
     Matched {
         /// What will run, one description per command.

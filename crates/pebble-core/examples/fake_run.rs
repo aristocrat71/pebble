@@ -21,7 +21,6 @@ fn main() -> std::io::Result<()> {
         commands: vec!["open https://youtube.com".into()],
         ms: 3,
     })?;
-    run.save_frame(|q| vec![0xFF; 1000 + q as usize])?;
     let dir = run.finish("done")?;
     prune(&root, &limits, Utc::now())?;
     print!("{}", std::fs::read_to_string(dir.join("trace.jsonl"))?);
