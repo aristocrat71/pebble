@@ -283,3 +283,22 @@ fn drag_parses_two_points() {
     let said = pebble_core::command::describe(&one("drag 1 2 3 4"));
     assert_eq!(said, "drag from (1, 2) to (3, 4)");
 }
+
+#[test]
+fn menu_and_media_parse() {
+    use pebble_core::command::MediaKey;
+    assert_eq!(
+        one("menu \"New Tab\""),
+        Command::Menu {
+            item: "New Tab".into()
+        }
+    );
+    assert_eq!(
+        one("media next"),
+        Command::Media {
+            key: MediaKey::Next
+        }
+    );
+    assert!(bad("media louder").contains("playpause"));
+    assert!(bad("menu New Tab").contains("quoted"));
+}

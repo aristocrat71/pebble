@@ -12,6 +12,8 @@ scroll DIRECTION N      scroll up, down, left or right by N lines
 open app NAME           open a Mac app or bring it to the front
 open url URL            open a website, such as YouTube, in the browser
 wait MS                 wait MS milliseconds, at most 10000
+menu "Item"             choose the front app's menu item with this title
+media KEY               playpause, next, previous, volumeup, volumedown or mute
 done                    the request is complete
 
 If a menu shortcut does what the request asks, press its keys.
