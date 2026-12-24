@@ -186,3 +186,37 @@ fn back_uses_the_menu_item_or_else_the_mac_keys() {
     assert_eq!(understand("back", &known), Ok(vec![keys("cmd+[")]));
     assert_eq!(understand("go forward", &known), Ok(vec![keys("cmd+]")]));
 }
+
+#[test]
+fn define_searches_google_for_the_meaning() {
+    let url = |u: &str| Ok(vec![Command::OpenUrl { url: u.into() }]);
+    assert_eq!(
+        get("define bitter"),
+        url("https://www.google.com/search?q=define+bitter")
+    );
+    assert_eq!(
+        get("define salt and pepper"),
+        url("https://www.google.com/search?q=define+salt+and+pepper")
+    );
+    assert_eq!(
+        get("define C++"),
+        url("https://www.google.com/search?q=define+C%2B%2B")
+    );
+}
+
+#[test]
+fn next_and_previous_page_go_forward_and_back() {
+    assert_eq!(get("previous page"), Ok(vec![menu("Back")]));
+    assert_eq!(
+        get("go to the previous page"),
+        Err("go to the previous page".into())
+    );
+    let (apps, menu) = (apps(), vec![]);
+    let known = Known {
+        apps: &apps,
+        menu: &menu,
+    };
+    assert_eq!(understand("next page", &known), Ok(vec![keys("cmd+]")]));
+    assert_eq!(understand("last page", &known), Ok(vec![keys("cmd+[")]));
+    assert_eq!(understand("next", &known), Ok(vec![media(MediaKey::Next)]));
+}

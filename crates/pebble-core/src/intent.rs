@@ -77,6 +77,15 @@ fn one(part: &str, known: &Known) -> Option<Vec<Command>> {
     if let Some(t) = typed(text, first) {
         return Some(vec![t]);
     }
+    if first == "define" && !rest.is_empty() {
+        let query: Vec<String> = text.split_whitespace().map(encode).collect();
+        let url = format!("https://www.google.com/search?q={}", query.join("+"));
+        return Some(vec![Command::OpenUrl { url }]);
+    }
+    if let Some(way) = page_turn(&words) {
+        let item = menu(&[way], known.menu).map(|item| vec![Command::Menu { item }]);
+        return item.or_else(|| back_forward(&[way]));
+    }
     if matches!(first, "press" | "hit") {
         let keys = parse_keys(&rest.join("+")).ok()?;
         return Some(vec![Command::Press { keys }]);
@@ -87,6 +96,26 @@ fn one(part: &str, known: &Known) -> Option<Vec<Command>> {
         .or_else(|| open(text, &lower, known))
         .or_else(|| menu(&words, known.menu).map(|item| vec![Command::Menu { item }]))
         .or_else(|| back_forward(&words))
+}
+
+/// "next page" is forward and "previous page" is back, as in a browser.
+fn page_turn(words: &[&str]) -> Option<&'static str> {
+    let said: Vec<&str> = words.iter().copied().filter(|w| *w != "go").collect();
+    match said.as_slice() {
+        ["next", "page"] => Some("forward"),
+        ["previous" | "prev" | "last", "page"] => Some("back"),
+        _ => None,
+    }
+}
+
+/// Letters and digits stay, anything else is percent-encoded for a URL query.
+fn encode(word: &str) -> String {
+    word.bytes()
+        .map(|b| match b.is_ascii_alphanumeric() {
+            true => (b as char).to_string(),
+            false => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 /// Back and forward without a menu item: the standard Mac keys.
@@ -146,7 +175,7 @@ fn media(words: &[&str]) -> Option<Vec<Command>> {
     let (first, rest) = words.split_first()?;
     let bare = rest
         .iter()
-        .all(|w| FILLER.contains(w) || MEDIA_WORDS.contains(w));
+        .all(|w| *w != "page" && (FILLER.contains(w) || MEDIA_WORDS.contains(w)));
     let key = match (*first, rest) {
         ("pause" | "play" | "resume" | "unpause" | "stop", _) if bare => MediaKey::PlayPause,
         ("next" | "skip", _) if bare => MediaKey::Next,
