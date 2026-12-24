@@ -1,0 +1,173 @@
+use pebble_core::command::{Command, Direction, MediaKey};
+use pebble_core::intent::{Known, understand};
+
+fn apps() -> Vec<String> {
+    ["Firefox", "kitty", "Notes", "odyn", "Finder"]
+        .map(String::from)
+        .to_vec()
+}
+
+fn firefox_menu() -> Vec<String> {
+    [
+        "New Tab",
+        "New Window",
+        "Close Tab",
+        "Find in Page…",
+        "Find Again",
+        "Downloads",
+    ]
+    .into_iter()
+    .chain([
+        "Manage Bookmarks",
+        "Bookmark Current Tab…",
+        "Enter Full Screen",
+        "Copy",
+    ])
+    .map(String::from)
+    .collect()
+}
+
+fn get(request: &str) -> Result<Vec<Command>, String> {
+    let (apps, menu) = (apps(), firefox_menu());
+    understand(
+        request,
+        &Known {
+            apps: &apps,
+            menu: &menu,
+        },
+    )
+}
+
+fn keys(k: &str) -> Command {
+    Command::Press {
+        keys: k.split('+').map(String::from).collect(),
+    }
+}
+
+fn media(key: MediaKey) -> Command {
+    Command::Media { key }
+}
+
+fn menu(item: &str) -> Command {
+    Command::Menu { item: item.into() }
+}
+
+#[test]
+fn apps_open_by_a_close_name_and_other_names_as_websites() {
+    let app = |n: &str| Command::OpenApp { name: n.into() };
+    let url = |u: &str| Command::OpenUrl { url: u.into() };
+    assert_eq!(get("open kitty"), Ok(vec![app("kitty")]));
+    assert_eq!(get("Switch to Oden."), Ok(vec![app("odyn")]));
+    assert_eq!(get("please open the notes app"), Ok(vec![app("Notes")]));
+    assert_eq!(
+        get("open YouTube"),
+        Ok(vec![url("https://www.youtube.com")])
+    );
+    assert_eq!(get("go to github.com"), Ok(vec![url("https://github.com")]));
+    assert_eq!(get("open downloads"), Ok(vec![menu("Downloads")]));
+}
+
+#[test]
+fn media_words_alone_press_the_media_keys() {
+    assert_eq!(get("pause"), Ok(vec![media(MediaKey::PlayPause)]));
+    assert_eq!(get("Play the music"), Ok(vec![media(MediaKey::PlayPause)]));
+    assert_eq!(get("next song"), Ok(vec![media(MediaKey::Next)]));
+    assert_eq!(get("previous track"), Ok(vec![media(MediaKey::Previous)]));
+    assert_eq!(get("mute"), Ok(vec![media(MediaKey::Mute)]));
+    let up = media(MediaKey::VolumeUp);
+    assert_eq!(get("volume up"), Ok(vec![up.clone(), up]));
+    assert!(get("play lofi").is_err());
+}
+
+#[test]
+fn tabs_by_number_or_direction() {
+    assert_eq!(get("switch to the first tab"), Ok(vec![keys("cmd+1")]));
+    assert_eq!(get("go to tab 3"), Ok(vec![keys("cmd+3")]));
+    assert_eq!(get("2nd tab"), Ok(vec![keys("cmd+2")]));
+    assert_eq!(get("next tab"), Ok(vec![keys("ctrl+tab")]));
+    assert_eq!(get("last tab"), Ok(vec![keys("cmd+9")]));
+}
+
+#[test]
+fn menu_items_match_by_their_words() {
+    assert_eq!(get("new tab"), Ok(vec![menu("New Tab")]));
+    assert_eq!(get("close this tab"), Ok(vec![menu("Close Tab")]));
+    assert_eq!(
+        get("bookmark this page"),
+        Ok(vec![menu("Bookmark Current Tab…")])
+    );
+    assert_eq!(get("find"), Ok(vec![menu("Find in Page…")]));
+    assert_eq!(get("full screen"), Ok(vec![menu("Enter Full Screen")]));
+}
+
+#[test]
+fn typing_keys_and_scrolling() {
+    let typed = |t: &str| Command::Type { text: t.into() };
+    assert_eq!(get("type “hello world”"), Ok(vec![typed("hello world")]));
+    assert_eq!(get("write out Nyx is live"), Ok(vec![typed("Nyx is live")]));
+    assert_eq!(get("press enter"), Ok(vec![keys("enter")]));
+    assert_eq!(get("hit command t"), Ok(vec![keys("cmd+t")]));
+    let down = Command::Scroll {
+        direction: Direction::Down,
+        amount: 10,
+    };
+    assert_eq!(get("scroll down"), Ok(vec![down]));
+}
+
+#[test]
+fn requests_chain_with_then_and_and() {
+    assert_eq!(
+        get("open firefox, then new tab"),
+        Ok(vec![
+            Command::OpenApp {
+                name: "Firefox".into()
+            },
+            menu("New Tab")
+        ])
+    );
+    let (apps, menu_now) = (apps(), Vec::new());
+    assert_eq!(
+        understand(
+            "open notes then new note",
+            &Known {
+                apps: &apps,
+                menu: &menu_now
+            }
+        ),
+        Ok(vec![
+            Command::OpenApp {
+                name: "Notes".into()
+            },
+            menu("new note")
+        ])
+    );
+    assert_eq!(
+        get("pause and mute"),
+        Ok(vec![media(MediaKey::PlayPause), media(MediaKey::Mute)])
+    );
+}
+
+#[test]
+fn anything_else_is_not_understood() {
+    assert_eq!(
+        get("go to the master project"),
+        Err("go to the master project".into())
+    );
+    assert_eq!(get("pause and frobnicate"), Err("frobnicate".into()));
+    assert!(get("   ").is_err());
+}
+
+#[test]
+fn a_menu_item_is_found_by_title_or_by_its_words() {
+    use pebble_core::intent::menu_title;
+    let items = firefox_menu();
+    assert_eq!(
+        menu_title("Find in Page", &items).as_deref(),
+        Some("Find in Page…")
+    );
+    assert_eq!(
+        menu_title("close tab", &items).as_deref(),
+        Some("Close Tab")
+    );
+    assert_eq!(menu_title("print", &items), None);
+}
