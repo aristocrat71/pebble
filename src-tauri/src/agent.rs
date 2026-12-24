@@ -209,6 +209,7 @@ impl Agent<'_> {
                     screen_w: s.screen.0,
                     screen_h: s.screen.1,
                     elements: s.elements.clone(),
+                    shortcuts: s.shortcuts.clone(),
                 })?;
                 let prompt = dialect.turn(request, &history, &s.listing);
                 let user = Message::image_message("user", &prompt, &s.jpeg, dialect.image_first());

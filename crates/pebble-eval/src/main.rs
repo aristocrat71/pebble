@@ -175,6 +175,7 @@ fn add(run: &str, step: &str, id: &str, expect: &str) -> Result<(), String> {
             seen["screen_h"].as_f64().unwrap_or(0.0),
         ),
         elements: serde_json::from_value(seen["elements"].clone()).map_err(|e| e.to_string())?,
+        shortcuts: serde_json::from_value(seen["shortcuts"].clone()).unwrap_or_default(),
         expect,
         note: String::new(),
     };

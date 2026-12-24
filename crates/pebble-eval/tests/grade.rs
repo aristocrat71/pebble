@@ -22,6 +22,7 @@ fn case(expect: Vec<Expect>) -> Case {
         app: "Firefox".into(),
         screen: (1000.0, 500.0),
         elements: vec![tab],
+        shortcuts: Vec::new(),
         expect,
         note: String::new(),
     }

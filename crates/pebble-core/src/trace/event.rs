@@ -97,6 +97,9 @@ pub enum Event {
         screen_w: f64,
         screen_h: f64,
         elements: Vec<crate::observe::Element>,
+        /// The front app's menu shortcuts. Missing in traces from before they were read.
+        #[serde(default)]
+        shortcuts: Vec<crate::observe::Shortcut>,
     },
     /// Physical memory once per turn, read after the model answered.
     Memory {

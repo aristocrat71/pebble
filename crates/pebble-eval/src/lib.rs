@@ -1,7 +1,7 @@
 //! Evaluation cases: saved turns with the answers that count as right.
 
 use pebble_core::command::{Command, from_screen};
-use pebble_core::observe::{Element, listing};
+use pebble_core::observe::{Element, Shortcut, listing_with};
 use serde::{Deserialize, Serialize};
 
 /// One saved turn. `frame.jpg` sits next to `case.json` in the case's folder.
@@ -14,6 +14,8 @@ pub struct Case {
     pub app: String,
     pub screen: (f64, f64),
     pub elements: Vec<Element>,
+    #[serde(default)]
+    pub shortcuts: Vec<Shortcut>,
     /// Any one of these passes. Only the reply's first command is graded.
     pub expect: Vec<Expect>,
     #[serde(default)]
@@ -62,7 +64,12 @@ pub enum Expect {
 
 impl Case {
     pub fn listing(&self) -> String {
-        listing(&self.app, &mut self.elements.clone(), self.screen)
+        listing_with(
+            &self.app,
+            &mut self.elements.clone(),
+            self.screen,
+            &self.shortcuts,
+        )
     }
 
     /// The element's box on the model's scale.
