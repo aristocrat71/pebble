@@ -81,6 +81,10 @@ pub fn check(cmd: &Command, ctx: &Context) -> Verdict {
             }
         }
         Command::Press { keys } => press(keys, ctx),
+        Command::Menu { item } => match risky_word(item) {
+            Some(word) => Verdict::Confirm(format!("the menu item {item:?} has {word:?}")),
+            None => Verdict::Allow,
+        },
         Command::OpenUrl { url } => {
             let lower = url.to_lowercase();
             match PAY_URL_WORDS.iter().find(|w| lower.contains(*w)) {
@@ -95,7 +99,11 @@ pub fn check(cmd: &Command, ctx: &Context) -> Verdict {
 fn blocked(cmd: &Command, ctx: &Context) -> Option<String> {
     let acts_on_screen = !matches!(
         cmd,
-        Command::Wait { .. } | Command::Done | Command::OpenApp { .. } | Command::OpenUrl { .. }
+        Command::Wait { .. }
+            | Command::Done
+            | Command::OpenApp { .. }
+            | Command::OpenUrl { .. }
+            | Command::Media { .. }
     );
     let settings = ctx.app.eq_ignore_ascii_case("system settings");
     if acts_on_screen && settings && ctx.window.to_lowercase().contains("privacy") {
@@ -109,6 +117,11 @@ fn blocked(cmd: &Command, ctx: &Context) -> Option<String> {
     if let Command::Press { keys } = cmd
         && has(keys, &["cmd", "shift"])
         && is_delete(keys)
+    {
+        return Some("Pebble never empties the Trash".into());
+    }
+    if let Command::Menu { item } = cmd
+        && item.to_lowercase().contains("empty trash")
     {
         return Some("Pebble never empties the Trash".into());
     }

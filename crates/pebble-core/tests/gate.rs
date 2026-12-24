@@ -149,3 +149,13 @@ fn element_commands_follow_the_same_rules() {
     };
     assert!(blocks(verdict(r#"type #2 "hunter2""#, &secure)));
 }
+
+#[test]
+fn risky_menu_items_need_a_yes_and_empty_trash_is_blocked() {
+    let finder = app("Finder");
+    assert!(confirms(verdict("menu \"Move to Trash\"", &finder)));
+    assert!(confirms(verdict("menu \"Delete Note\"", &app("Notes"))));
+    assert!(blocks(verdict("menu \"Empty Trash…\"", &finder)));
+    assert_eq!(verdict("menu \"New Tab\"", &app("Firefox")), Verdict::Allow);
+    assert_eq!(verdict("media playpause", &finder), Verdict::Allow);
+}
