@@ -1,6 +1,6 @@
 use pebble_core::observe::{
     Element, MAX_LISTING, MAX_SHORTCUTS, Shortcut, drop_repeats, listing, listing_with,
-    shortcut_line,
+    no_box_focused, shortcut_line,
 };
 
 fn el(role: &str, label: &str, x: f64, y: f64) -> Element {
@@ -98,4 +98,15 @@ fn shortcuts_are_cut_and_take_room_from_the_elements() {
         .collect();
     let text = listing_with("Firefox", &mut elements, (1000.0, 500.0), &many);
     assert!(text.len() < MAX_LISTING + 200);
+}
+
+#[test]
+fn typing_needs_a_focused_box_only_when_the_list_has_boxes() {
+    let button = el("AXButton", "Send", 0.0, 0.0);
+    let mut field = el("AXTextField", "Search", 0.0, 0.0);
+    assert!(!no_box_focused(&[button.clone()]));
+    assert!(!no_box_focused(&[]));
+    assert!(no_box_focused(&[button.clone(), field.clone()]));
+    field.focused = true;
+    assert!(!no_box_focused(&[button, field]));
 }

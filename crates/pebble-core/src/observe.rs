@@ -28,6 +28,15 @@ pub struct Element {
 /// About 3.5 characters make a token, so this keeps the list near 1300 tokens.
 pub const MAX_LISTING: usize = 4500;
 
+/// True if the list has a text box and none has keyboard focus: typed text would be lost.
+/// Apps with no boxes in the list, such as terminals, take typing as it is.
+pub fn no_box_focused(elements: &[Element]) -> bool {
+    let boxes = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"];
+    let mut fields = elements.iter().filter(|e| boxes.contains(&e.role.as_str()));
+    let any = fields.clone().next().is_some();
+    any && !fields.any(|e| e.focused)
+}
+
 /// A menu item of the front app and the keys that choose it, as `press` takes them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Shortcut {
