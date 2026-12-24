@@ -205,6 +205,17 @@ fn app_names_match_despite_speech_errors() {
     assert_eq!(closest_app("youtube", &apps), None);
     assert_eq!(closest_app("Fider", &apps), Some("Finder"));
     assert_eq!(closest_app("", &apps), None);
+    let more = ["System Settings", "Settings Sync", "Visual Studio Code"].map(String::from);
+    assert_eq!(closest_app("settings", &more), Some("System Settings"));
+    assert_eq!(
+        closest_app("system setings", &more),
+        Some("System Settings")
+    );
+    assert_eq!(
+        closest_app("studio code", &more),
+        Some("Visual Studio Code")
+    );
+    assert_eq!(closest_app("youtube", &more), None);
 }
 
 #[test]
