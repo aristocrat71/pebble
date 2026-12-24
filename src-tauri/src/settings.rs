@@ -1,20 +1,16 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use pebble_model::ModelConfig;
 use serde::{Deserialize, Serialize};
 
 /// `~/Library/Application Support/Pebble/settings.json`. Missing fields take defaults.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    pub model: ModelConfig,
     /// The Parakeet GGUF file. `scripts/fetch-speech-model.sh` puts it here.
     pub speech_model: PathBuf,
     /// Off by default: commands are only described. On: Pebble clicks and types for real.
     pub live: bool,
-    /// Off by default: a request that matches no known phrase is refused. On: the model tries it.
-    pub model_fallback: bool,
 }
 
 impl Settings {
@@ -38,10 +34,8 @@ impl Default for Settings {
         let home = std::env::var("HOME").unwrap_or_default();
         let models = Path::new(&home).join("Library/Application Support/Pebble/models");
         Self {
-            model: ModelConfig::default(),
             speech_model: models.join("parakeet-tdt-0.6b-v2-Q8_0.gguf"),
             live: false,
-            model_fallback: false,
         }
     }
 }

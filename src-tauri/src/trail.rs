@@ -54,28 +54,6 @@ pub fn watcher(app: &AppHandle) -> impl FnMut(&Event) + Send + 'static {
 fn line(event: &Event) -> Option<Line> {
     let (kind, text) = match event {
         Event::InputReceived { text, .. } => ("request", text.clone()),
-        Event::Observation { app, elements, .. } => {
-            let marked: Vec<String> = elements
-                .iter()
-                .filter(|e| e.selected || e.focused)
-                .take(3)
-                .map(|e| format!("{:?}", e.label))
-                .collect();
-            let marked = match marked.is_empty() {
-                true => String::new(),
-                false => format!(", selected or focused: {}", marked.join(", ")),
-            };
-            (
-                "sees",
-                format!("{app}, {} elements{marked}", elements.len()),
-            )
-        }
-        Event::ModelReply { text, ms, .. } => (
-            "thinks",
-            format!("{} ({:.1} s)", text.trim(), *ms as f64 / 1000.0),
-        ),
-        Event::ModelError { error } => ("error", error.clone()),
-        Event::ParseError { line, reason } => ("error", format!("{line}: {reason}")),
         Event::GateVerdict {
             command,
             verdict,

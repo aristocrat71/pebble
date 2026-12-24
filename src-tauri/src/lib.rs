@@ -2,7 +2,6 @@ mod agent;
 mod bar;
 mod control;
 mod live;
-mod screen;
 mod settings;
 mod setup;
 mod shell;
