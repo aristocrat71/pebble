@@ -28,6 +28,35 @@ pub struct Element {
 /// About 3.5 characters make a token, so this keeps the list near 1300 tokens.
 pub const MAX_LISTING: usize = 4500;
 
+/// A menu item of the front app and the keys that choose it, as `press` takes them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Shortcut {
+    pub item: String,
+    pub keys: String,
+}
+
+/// The shortcuts share the listing's size limit, so they take room from the elements.
+pub const MAX_SHORTCUTS: usize = 1200;
+
+/// One line, in menu order, cut at `MAX_SHORTCUTS` characters. Empty if there are none.
+pub fn shortcut_line(shortcuts: &[Shortcut]) -> String {
+    let mut line = String::new();
+    for s in shortcuts {
+        let part = format!("{} {}; ", s.item, s.keys);
+        if line.len() + part.len() > MAX_SHORTCUTS {
+            break;
+        }
+        line.push_str(&part);
+    }
+    match line.is_empty() {
+        true => line,
+        false => format!(
+            "Menu shortcuts (item keys): {}\n",
+            line.trim_end_matches("; ")
+        ),
+    }
+}
+
 /// Keeps two of each role and label, such as a "Close tab" button on every tab.
 pub fn drop_repeats(elements: &mut Vec<Element>) {
     let mut seen = HashMap::new();
@@ -41,6 +70,18 @@ pub fn drop_repeats(elements: &mut Vec<Element>) {
 /// The numbered list as the model reads it, positions on the model's 0 to 1000 scale.
 /// Elements past the size limit are dropped from `elements` too, so `#N` only names listed ones.
 pub fn listing(app: &str, elements: &mut Vec<Element>, screen: (f64, f64)) -> String {
+    listing_with(app, elements, screen, &[])
+}
+
+/// `listing`, then the front app's menu shortcuts.
+pub fn listing_with(
+    app: &str,
+    elements: &mut Vec<Element>,
+    screen: (f64, f64),
+    shortcuts: &[Shortcut],
+) -> String {
+    let line = shortcut_line(shortcuts);
+    let budget = MAX_LISTING - line.len();
     let mut out =
         format!("Front app: {app}\nElements (number, role, label, center from 0 to 1000):\n");
     for (i, e) in elements.iter().enumerate() {
@@ -64,12 +105,13 @@ pub fn listing(app: &str, elements: &mut Vec<Element>, screen: (f64, f64)) -> St
             out.push_str(" (focused)");
         }
         out.push('\n');
-        if out.len() > MAX_LISTING {
+        if out.len() > budget {
             let left = elements.len() - (i + 1);
             out.push_str(&format!("({left} more elements not listed)\n"));
             elements.truncate(i + 1);
             break;
         }
     }
+    out.push_str(&line);
     out
 }
