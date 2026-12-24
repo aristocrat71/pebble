@@ -1,7 +1,7 @@
 //! Turns a request into commands by its words alone, with no model and no screenshot.
 //! Apps and menu items come from the Mac at the time of the request, not from a list here.
 
-use crate::command::{Command, Direction, MediaKey, closest_app, parse_keys};
+use crate::command::{Command, Direction, MediaKey, closest_app, distance, parse_keys};
 use crate::observe::{Element, is_text_box};
 
 /// What the Mac offers right now: installed apps and the front app's menu item titles.
@@ -130,8 +130,9 @@ fn click(said: &str, known: &Known) -> Option<Vec<Command>> {
 }
 
 /// The element `label` names, as an index into `elements`: an exact label first, then
-/// the label with every word said and the fewest others. A text box wins a tie with
-/// a button, as "click search" means the search field; then the first in reading order.
+/// the label with every word said, allowing misheard letters, the fewest wrong letters
+/// and then the fewest other words. A text box wins a tie with a button, as
+/// "click search" means the search field; then the first in reading order.
 pub fn element_named(label: &str, elements: &[Element]) -> Option<usize> {
     let bare = |t: &str| t.trim_end_matches(['…', '.']).trim().to_lowercase();
     let lower = label.to_lowercase();
@@ -146,12 +147,30 @@ pub fn element_named(label: &str, elements: &[Element]) -> Option<usize> {
             let exact = bare(&e.label) == bare(label);
             let lower = e.label.to_lowercase();
             let has = content(lower.split(|c: char| !c.is_alphanumeric()));
-            let all = said.iter().all(|w| has.contains(w));
+            let wrong: Option<usize> = said
+                .iter()
+                .map(|w| {
+                    has.iter()
+                        .map(|h| distance(w, h))
+                        .min()
+                        .filter(|d| *d <= typos(w))
+                })
+                .sum();
             let extra = has.len().saturating_sub(said.len());
-            (exact || all).then_some((!exact, extra, !is_text_box(e), i))
+            let rank = |wrong| (!exact, wrong, extra, !is_text_box(e), i);
+            match (exact, wrong) {
+                (true, _) => Some(rank(0)),
+                (false, wrong) => wrong.map(rank),
+            }
         })
         .min()
         .map(|(.., i)| i)
+}
+
+/// Wrong letters a said word may have and still match: none for short words such as
+/// "on", and one for the rest, since two turn "unsubscribe" into "subscribe".
+fn typos(word: &str) -> usize {
+    usize::from(word.chars().count() > 2)
 }
 
 /// "next page" is forward and "previous page" is back, as in a browser.

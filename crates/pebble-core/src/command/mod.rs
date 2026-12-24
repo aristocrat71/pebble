@@ -8,6 +8,7 @@ mod keys;
 mod url;
 
 pub use apps::closest_app;
+pub(crate) use apps::distance;
 pub use coords::{from_screen, to_screen};
 pub use describe::describe;
 pub use keys::parse_keys;

@@ -279,5 +279,22 @@ fn an_exact_label_wins_then_a_text_box_then_reading_order() {
     assert_eq!(element_named("sign in", &youtube), Some(4));
     assert_eq!(element_named("address", &youtube), Some(0));
     assert_eq!(element_named("settings", &youtube), None);
+    assert_eq!(element_named("sign on", &youtube), None);
+    assert_eq!(element_named("sigh in", &youtube), Some(4));
+    assert_eq!(element_named("serch", &youtube), Some(3));
     assert_eq!(element_named("", &youtube), None);
+}
+
+#[test]
+fn a_misheard_label_still_matches_but_an_exact_one_wins() {
+    let page = [
+        el("AXLink", "Radiohead - Let Down (Official Video)"),
+        el("AXLink", "Led Zeppelin - Kashmir"),
+        el("AXButton", "Subscribe"),
+    ];
+    assert_eq!(element_named("let down", &page), Some(0));
+    assert_eq!(element_named("led down", &page), Some(0));
+    assert_eq!(element_named("led", &page), Some(1));
+    assert_eq!(element_named("subscibe", &page), Some(2));
+    assert_eq!(element_named("unsubscribe", &page), None);
 }
