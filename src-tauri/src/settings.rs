@@ -16,13 +16,37 @@ pub struct Settings {
 }
 
 /// The three paint colours of the avatar stone.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Gradient {
     #[default]
     Ocean,
     Lime,
     Candy,
+}
+
+impl Gradient {
+    pub const ALL: [Gradient; 3] = [Gradient::Ocean, Gradient::Lime, Gradient::Candy];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Gradient::Ocean => "ocean",
+            Gradient::Lime => "lime",
+            Gradient::Candy => "candy",
+        }
+    }
+}
+
+/// Writes one field into the file and keeps every other field as the user wrote it.
+pub fn save_field(path: &Path, key: &str, value: serde_json::Value) -> Result<(), String> {
+    let text = fs::read_to_string(path).unwrap_or_else(|_| "{}".into());
+    let mut all: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let fields = all
+        .as_object_mut()
+        .ok_or("settings file is not an object")?;
+    fields.insert(key.into(), value);
+    let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
+    fs::write(path, text + "\n").map_err(|e| e.to_string())
 }
 
 impl Settings {

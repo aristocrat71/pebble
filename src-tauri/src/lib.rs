@@ -14,10 +14,11 @@ use pebble_core::runner::Answer;
 use pebble_core::trace::prune;
 use pebble_platform::macos::MacKeys;
 use pebble_platform::{GlobalKeys, HotKey};
+use settings::Gradient;
 use shell::Shell;
 use std::sync::atomic::Ordering;
 
-use tauri::menu::{CheckMenuItem, Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{App, AppHandle, Manager};
 
@@ -28,7 +29,7 @@ fn current_state(shell: tauri::State<Shell>) -> State {
 
 #[tauri::command]
 fn avatar_gradient(shell: tauri::State<Shell>) -> settings::Gradient {
-    shell.settings.avatar_gradient
+    shell.gradient()
 }
 
 fn on_key(app: &AppHandle, key: HotKey) {
@@ -79,8 +80,21 @@ fn make_tray(app: &App) -> tauri::Result<()> {
     let bar = MenuItem::with_id(app, "bar", "Open text bar", true, None::<&str>)?;
     let perms = MenuItem::with_id(app, "setup", "Permissions…", true, None::<&str>)?;
     let trail = CheckMenuItem::with_id(app, "trail", "Debug trail", true, false, None::<&str>)?;
+    let now = app.state::<Shell>().gradient();
+    let colours = Gradient::ALL
+        .iter()
+        .map(|g| {
+            let label = format!("{}{}", g.name()[..1].to_uppercase(), &g.name()[1..]);
+            CheckMenuItem::with_id(app, g.name(), label, true, *g == now, None::<&str>)
+        })
+        .collect::<tauri::Result<Vec<_>>>()?;
+    let items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = colours
+        .iter()
+        .map(|c| c as &dyn tauri::menu::IsMenuItem<tauri::Wry>)
+        .collect();
+    let colour = Submenu::with_items(app, "Avatar colour", true, &items)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Pebble", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&bar, &perms, &trail, &quit])?;
+    let menu = Menu::with_items(app, &[&bar, &perms, &trail, &colour, &quit])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().expect("app icon").clone())
         .menu(&menu)
@@ -89,7 +103,14 @@ fn make_tray(app: &App) -> tauri::Result<()> {
             "setup" => setup::show(app),
             "trail" => toggle_trail(app, &trail),
             "quit" => app.exit(0),
-            _ => {}
+            id => {
+                if let Some(g) = Gradient::ALL.into_iter().find(|g| g.name() == id) {
+                    app.state::<Shell>().set_gradient(app, g);
+                    colours.iter().for_each(|c| {
+                        let _ = c.set_checked(c.id().as_ref() == id);
+                    });
+                }
+            }
         })
         .build(app)?;
     Ok(())
