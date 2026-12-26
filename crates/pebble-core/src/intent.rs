@@ -28,6 +28,9 @@ const ORDINALS: [&str; 9] = [
 ];
 /// Said after "click" to name the kind of element, not its label: "click the search bar".
 const ROLE_WORDS: [&str; 6] = ["button", "link", "box", "bar", "field", "icon"];
+/// "scroll down" alone is this level of 1 to 10.
+const SCROLL_LEVEL: u32 = 3;
+const LINES_PER_LEVEL: u32 = 4;
 /// A menu item may have this many words that the request did not say.
 const MAX_EXTRA_WORDS: usize = 2;
 
@@ -345,12 +348,18 @@ fn scroll(first: &str, rest: &[&str]) -> Option<Vec<Command>> {
         "right" => Direction::Right,
         _ => return None,
     };
-    let amount = rest
-        .get(1)
-        .and_then(|n| n.parse().ok())
-        .unwrap_or(10)
-        .min(50);
-    Some(vec![Command::Scroll { direction, amount }])
+    // A level from 1, a light scroll, to 10; speech may write "five" for 5.
+    let level = rest.get(1).and_then(|n| {
+        n.parse::<u32>()
+            .ok()
+            .or_else(|| NUMBERS.iter().position(|w| w == n).map(|i| i as u32 + 1))
+            .or_else(|| (*n == "ten").then_some(10))
+    });
+    let level = level.unwrap_or(SCROLL_LEVEL).clamp(1, 10);
+    Some(vec![Command::Scroll {
+        direction,
+        amount: level * LINES_PER_LEVEL,
+    }])
 }
 
 /// An installed app first, then a menu item, then a website: "open youtube" is youtube.com.
