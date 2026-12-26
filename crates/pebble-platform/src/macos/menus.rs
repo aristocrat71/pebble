@@ -15,8 +15,12 @@ fn each_item(pid: i32, visit: &mut dyn FnMut(&AXUIElement, String) -> bool) {
         return;
     };
     let mut read = 0;
-    // The first menu is the Apple menu, the same in every app.
+    // The first menu is the Apple menu, the same in every app. History lists visited
+    // pages by title, and choosing one loads it over the current tab.
     for menu in children(&bar).iter().skip(1) {
+        if text(menu, "AXTitle").as_deref() == Some("History") {
+            continue;
+        }
         for item in children(menu).iter().flat_map(|m| children(m)) {
             if items(&item, visit, &mut read, 1) {
                 return;
