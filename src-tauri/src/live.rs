@@ -7,7 +7,7 @@ use pebble_core::intent::{element_named, menu_title, tabs_named};
 use pebble_core::observe::{TypeInto, is_text_box, type_into};
 use pebble_core::runner::Hands;
 use pebble_platform::macos::{MacElements, MacFrontApp, MacInput, MacInspect};
-use pebble_platform::{AppRef, Element, Elements, FrontApp, Input, Inspect};
+use pebble_platform::{AppRef, Element, Elements, FrontApp, Input, Inspect, Tab};
 
 /// Live executor: sends real input to the app the run is working in.
 pub struct LiveHands {
@@ -20,7 +20,7 @@ pub struct LiveHands {
     /// The element a click by label found when the gate looked, so it is read once.
     named: Option<(i32, Element)>,
     /// Several open tabs matched a switch: the run stops here and the user picks one.
-    pub choices: Option<(AppRef, Vec<String>)>,
+    pub choices: Option<(AppRef, Vec<Tab>)>,
     /// Tabs read and tabs matched by the last switch, for the app log.
     pub tabs_seen: Option<(usize, usize)>,
 }
@@ -70,17 +70,17 @@ impl LiveHands {
         let Some(browser) = MacFrontApp.browser_for(url) else {
             return Ok(false);
         };
-        let titles = MacElements.tabs(browser.pid);
-        let found: Vec<String> = tabs_named(name, &titles)
+        let tabs = MacElements.tabs(browser.pid);
+        let found: Vec<Tab> = tabs_named(name, &tabs)
             .into_iter()
-            .map(|i| titles[i].clone())
+            .map(|i| tabs[i].clone())
             .collect();
-        self.tabs_seen = Some((titles.len(), found.len()));
+        self.tabs_seen = Some((tabs.len(), found.len()));
         match found.as_slice() {
             [] => Ok(false),
-            [title] => {
+            [tab] => {
                 MacFrontApp.activate(&browser);
-                MacElements.select_tab(browser.pid, title)?;
+                MacElements.select_tab(browser.pid, &tab.title)?;
                 Ok(true)
             }
             _ => {

@@ -5,7 +5,7 @@ use pebble_core::intent::{Known, pick, understand};
 use pebble_core::runner::{Outcome, run_batch};
 use pebble_core::trace::{Event, InputKind, Run, prune};
 use pebble_platform::macos::{MacElements, MacFrontApp, MacInput};
-use pebble_platform::{AppRef, Elements, FrontApp, Input as _};
+use pebble_platform::{AppRef, Elements, FrontApp, Input as _, Tab};
 use tauri::{AppHandle, Manager};
 
 use crate::control::AppControl;
@@ -51,7 +51,7 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
         })?;
     }
     if let Some(choice) = shell.take_choice(app)
-        && let Some(n) = pick(&input.text, &choice.titles)
+        && let Some(n) = pick(&input.text, &shown(&choice.tabs))
     {
         return picked(run, &choice, n);
     }
@@ -124,11 +124,11 @@ fn matched(
         if let Some((read, matched)) = hands.tabs_seen {
             shell.info(&format!("{read} open tabs read, {matched} matched"));
         }
-        if let Some((browser, titles)) = hands.choices.take() {
+        if let Some((browser, tabs)) = hands.choices.take() {
             run.log(Event::TabChoices {
-                titles: titles.clone(),
+                titles: shown(&tabs),
             })?;
-            shell.offer(app, browser, titles);
+            shell.offer(app, browser, tabs);
             run.finish("asked which tab")?;
             return Ok(());
         }
@@ -146,9 +146,14 @@ fn matched(
     Ok(())
 }
 
+/// Each tab as the list shows it, so a pick can name words of its address too.
+fn shown(tabs: &[Tab]) -> Vec<String> {
+    tabs.iter().map(Tab::shown).collect()
+}
+
 /// The user picked a tab from the shown list: switch to it.
 fn picked(mut run: Run, choice: &Choice, n: usize) -> std::io::Result<()> {
-    let title = &choice.titles[n];
+    let title = &choice.tabs[n].title;
     let command = format!("switch to the tab {title:?}");
     run.log(Event::Matched {
         commands: vec![command.clone()],

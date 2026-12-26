@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use pebble_core::State;
 use pebble_core::trace::{AppLog, Limits};
-use pebble_platform::AppRef;
+use pebble_platform::{AppRef, Tab};
 
 use crate::control::RunFlags;
 use crate::settings::Settings;
@@ -29,7 +29,7 @@ pub struct Shell {
 /// Open tabs shown as a numbered list, waiting for the user to pick one.
 pub struct Choice {
     pub browser: AppRef,
-    pub titles: Vec<String>,
+    pub tabs: Vec<Tab>,
     until: Instant,
 }
 
@@ -78,12 +78,13 @@ impl Shell {
 
     /// Shows `msg` next to the avatar for a few seconds, and logs it.
     /// Shows the tabs next to the avatar until one is picked or the time runs out.
-    pub fn offer(&self, app: &AppHandle, browser: AppRef, titles: Vec<String>) {
-        let _ = app.emit("choices", &titles);
+    pub fn offer(&self, app: &AppHandle, browser: AppRef, tabs: Vec<Tab>) {
+        let shown: Vec<String> = tabs.iter().map(Tab::shown).collect();
+        let _ = app.emit("choices", &shown);
         let until = Instant::now() + CHOICE_FOR;
         *self.choice.lock().unwrap() = Some(Choice {
             browser,
-            titles,
+            tabs,
             until,
         });
     }
