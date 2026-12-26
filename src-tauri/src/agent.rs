@@ -29,7 +29,7 @@ pub async fn run(app: AppHandle, input: Input) {
         Ok(Err(e)) => shell.error(&format!("trace failed: {e}")),
         Err(e) => shell.error(&format!("run task failed: {e}")),
     }
-    shell.set_state(&app, State::Done);
+    shell.set_state(&app, State::after_run(crate::voice::is_listening(&app)));
     if let Err(e) = prune(&shell.runs, &shell.limits, Utc::now()) {
         shell.error(&format!("prune failed: {e}"));
     }
@@ -68,8 +68,12 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
             })?;
             matched(app, &shell, run, front, commands)
         }
+        // While listening, Pebble hears talk not meant for it: that goes to the trail only.
         Err(part) => {
-            shell.note(app, &format!("Not understood: {part:?}"));
+            match input.kind {
+                InputKind::Voice => shell.info(&format!("not understood: {part:?}")),
+                _ => shell.note(app, &format!("Not understood: {part:?}")),
+            }
             run.log(Event::NotUnderstood { part })?;
             run.finish("not_understood")?;
             Ok(())

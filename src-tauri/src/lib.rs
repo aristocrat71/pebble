@@ -33,24 +33,18 @@ fn on_key(app: &AppHandle, key: HotKey) {
         HotKey::ToggleListening if shell.state() == State::Asking => {
             shell.run.answer(Answer::Yes);
         }
-        HotKey::ToggleListening => {
-            let before = shell.state();
-            let after = before.on_listen_key();
-            shell.set_state(app, after);
-            match (before, after) {
-                (_, State::Listening) => voice::start(app),
-                (State::Listening, _) => voice::finish(app),
-                _ => {}
-            }
-        }
+        HotKey::ToggleListening if voice::is_listening(app) => voice::stop(app),
+        HotKey::ToggleListening => voice::start(app),
         // Keys arrive on the tap's thread, and AppKit windows may only change on the main one.
         HotKey::OpenTextBar => {
             let handle = app.clone();
             let _ = app.run_on_main_thread(move || bar::toggle(&handle));
         }
         HotKey::Escape => {
+            // Esc twice also stops listening, so it ends everything Pebble is doing.
             if shell.run.escape() {
                 shell.info("stop key pressed");
+                voice::stop(app);
             }
         }
         HotKey::UserInput => shell.run.user_moved(),
