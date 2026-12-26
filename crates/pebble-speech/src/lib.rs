@@ -5,6 +5,7 @@ mod engine;
 mod mic;
 pub mod resample;
 pub mod take;
+pub mod vad;
 
 pub use engine::{Engine, SpeechError};
 pub use mic::Recording;
