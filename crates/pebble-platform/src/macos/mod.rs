@@ -6,6 +6,7 @@ mod keycodes;
 mod keys;
 mod menus;
 mod permissions;
+mod tabs;
 
 pub use ax::MacInspect;
 pub use elements::MacElements;
