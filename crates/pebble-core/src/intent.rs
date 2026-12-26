@@ -1,7 +1,7 @@
 //! Turns a request into commands by its words alone, with no model and no screenshot.
 //! Apps and menu items come from the Mac at the time of the request, not from a list here.
 
-use crate::command::{Command, Direction, MediaKey, closest_app, distance, parse_keys};
+use crate::command::{Command, Direction, MediaKey, closest_app, distance, parse_keys, site_name};
 use crate::observe::{Element, is_text_box};
 
 /// What the Mac offers right now: installed apps and the front app's menu item titles.
@@ -46,7 +46,7 @@ pub fn understand(request: &str, known: &Known) -> Result<Vec<Command>, String> 
         let opened = |c: &Command| {
             matches!(
                 c,
-                Command::OpenApp { .. } | Command::OpenUrl { .. } | Command::SwitchUrl { .. }
+                Command::OpenApp { .. } | Command::OpenUrl { .. } | Command::SwitchTab { .. }
             )
         };
         if out.iter().any(opened) {
@@ -174,6 +174,14 @@ fn fit(label: &str, title: &str) -> Option<(bool, usize, usize)> {
     wrong.map(|wrong| (true, wrong, extra))
 }
 
+/// The open tabs whose title has every word of `name`, allowing a misheard letter,
+/// as indexes into `titles` in tab strip order.
+pub fn tabs_named(name: &str, titles: &[String]) -> Vec<usize> {
+    (0..titles.len())
+        .filter(|&i| fit(name, &titles[i]).is_some())
+        .collect()
+}
+
 const NUMBERS: [&str; 9] = [
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
 ];
@@ -223,7 +231,11 @@ fn typos(word: &str) -> usize {
 
 /// "next page" is forward and "previous page" is back, as in a browser.
 fn page_turn(words: &[&str]) -> Option<&'static str> {
-    let said: Vec<&str> = words.iter().copied().filter(|w| *w != "go").collect();
+    let said: Vec<&str> = words
+        .iter()
+        .copied()
+        .filter(|w| !matches!(*w, "go" | "to" | "the"))
+        .collect();
     match said.as_slice() {
         ["next", "page"] => Some("forward"),
         ["previous" | "prev" | "last", "page"] => Some("back"),
@@ -343,6 +355,9 @@ fn open(text: &str, lower: &str, known: &Known) -> Option<Vec<Command>> {
     let target = text.get(verb.len()..)?.trim();
     let target = target.strip_prefix("the ").unwrap_or(target);
     let target = target.strip_suffix(" app").unwrap_or(target).trim();
+    // Speech writes "youtube.com" as "youtube dot com".
+    let target = &target.replace(" dot ", ".");
+    let switching = matches!(*verb, "switch to" | "go to");
     if let Some(app) = closest_app(target, known.apps) {
         let name = app.to_string();
         return Some(vec![Command::OpenApp { name }]);
@@ -354,20 +369,31 @@ fn open(text: &str, lower: &str, known: &Known) -> Option<Vec<Command>> {
         .collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     // Exact only: menus also list history and window titles, such as "YouTube Music".
-    if let Some(item) = closest_item(&words, known.menu, 0) {
+    // A switch skips menus: choosing a History item loads it over the current tab.
+    if !switching && let Some(item) = closest_item(&words, known.menu, 0) {
         return Some(vec![Command::Menu { item }]);
     }
     let site = target.to_lowercase();
+    let address = site.contains('.') && !site.contains(' ');
     let url = match () {
-        _ if site.contains('.') && !site.contains(' ') => format!("https://{site}"),
+        _ if address => format!("https://{site}"),
         _ if !site.is_empty() && site.chars().all(char::is_alphanumeric) => {
             format!("https://www.{site}.com")
         }
+        // "youtube music" names tabs well but no address: if no tab has it, search.
+        _ if switching && !site.trim().is_empty() => {
+            let query: Vec<String> = site.split_whitespace().map(encode).collect();
+            format!("https://www.google.com/search?q={}", query.join("+"))
+        }
         _ => return None,
     };
-    match *verb {
-        "switch to" | "go to" => Some(vec![Command::SwitchUrl { url }]),
-        _ => Some(vec![Command::OpenUrl { url }]),
+    let name = match address {
+        true => site_name(&url),
+        false => site.split_whitespace().collect::<Vec<_>>().join(" "),
+    };
+    match switching {
+        true => Some(vec![Command::SwitchTab { name, url }]),
+        false => Some(vec![Command::OpenUrl { url }]),
     }
 }
 

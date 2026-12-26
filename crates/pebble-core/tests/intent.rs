@@ -154,8 +154,8 @@ fn requests_chain_with_then_and_and() {
 #[test]
 fn anything_else_is_not_understood() {
     assert_eq!(
-        get("go to the master project"),
-        Err("go to the master project".into())
+        get("make the master project nicer"),
+        Err("make the master project nicer".into())
     );
     assert_eq!(get("pause and frobnicate"), Err("frobnicate".into()));
     assert!(get("   ").is_err());
@@ -208,10 +208,7 @@ fn define_searches_google_for_the_meaning() {
 #[test]
 fn next_and_previous_page_go_forward_and_back() {
     assert_eq!(get("previous page"), Ok(vec![menu("Back")]));
-    assert_eq!(
-        get("go to the previous page"),
-        Err("go to the previous page".into())
-    );
+    assert_eq!(get("go to the previous page"), Ok(vec![menu("Back")]));
     let (apps, menu) = (apps(), vec![]);
     let known = Known {
         apps: &apps,
@@ -302,16 +299,56 @@ fn a_misheard_label_still_matches_but_an_exact_one_wins() {
 #[test]
 fn open_opens_a_new_tab_and_switch_or_go_to_look_for_an_open_one() {
     let open = |u: &str| Ok(vec![Command::OpenUrl { url: u.into() }]);
-    let switch = |u: &str| Ok(vec![Command::SwitchUrl { url: u.into() }]);
+    let switch = |n: &str, u: &str| {
+        Ok(vec![Command::SwitchTab {
+            name: n.into(),
+            url: u.into(),
+        }])
+    };
     assert_eq!(get("open youtube"), open("https://www.youtube.com"));
-    assert_eq!(get("switch to youtube"), switch("https://www.youtube.com"));
-    assert_eq!(get("go to youtube.com"), switch("https://youtube.com"));
+    assert_eq!(get("open youtube dot com"), open("https://youtube.com"));
+    assert_eq!(
+        get("switch to youtube"),
+        switch("youtube", "https://www.youtube.com")
+    );
+    assert_eq!(
+        get("go to github.com"),
+        switch("github", "https://github.com")
+    );
+    // A History item named like the tab must not win: it would load over the current tab.
+    assert_eq!(
+        get("switch to YouTube Music"),
+        switch(
+            "youtube music",
+            "https://www.google.com/search?q=youtube+music"
+        )
+    );
+    assert_eq!(get("open youtube music"), Ok(vec![menu("YouTube Music")]));
     assert_eq!(
         get("switch to kitty"),
         Ok(vec![Command::OpenApp {
             name: "kitty".into()
         }])
     );
+}
+
+#[test]
+fn tabs_are_found_by_the_words_of_their_title() {
+    use pebble_core::intent::tabs_named;
+    let titles: Vec<String> = [
+        "YouTube Music",
+        "Radiohead - Let Down - YouTube",
+        "aristocrat71/pebble · GitHub",
+        "GitHub Copilot docs",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(tabs_named("github", &titles), [2, 3]);
+    assert_eq!(tabs_named("youtube", &titles), [0, 1]);
+    assert_eq!(tabs_named("youtube music", &titles), [0]);
+    assert_eq!(tabs_named("gihub", &titles), [2, 3]);
+    assert_eq!(tabs_named("pebble", &titles), [2]);
+    assert!(tabs_named("reddit", &titles).is_empty());
 }
 
 #[test]

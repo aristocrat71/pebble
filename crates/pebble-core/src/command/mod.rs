@@ -12,7 +12,7 @@ pub(crate) use apps::distance;
 pub use coords::{from_screen, to_screen};
 pub use describe::describe;
 pub use keys::parse_keys;
-pub use url::{parse_url, tab_matches, tabs_for};
+pub use url::{parse_url, site_name, tab_matches};
 
 use serde::Serialize;
 
@@ -109,8 +109,10 @@ pub enum Command {
     OpenUrl {
         url: String,
     },
-    /// Switches to an open tab of the site, or opens it in a new tab if none is open.
-    SwitchUrl {
+    /// Switches to the open tab whose title has `name`, lists several for a pick,
+    /// or opens `url` in a new tab if none matches.
+    SwitchTab {
+        name: String,
         url: String,
     },
     Wait {
@@ -176,7 +178,10 @@ pub fn parse_line(line: &str) -> Option<Result<Command, String>> {
         "open" => open(rest),
         "switch" => match split_word(rest) {
             (kind, target) if kind.eq_ignore_ascii_case("url") => {
-                url::parse_url(target).map(|url| Command::SwitchUrl { url })
+                url::parse_url(target).map(|url| Command::SwitchTab {
+                    name: url::site_name(&url),
+                    url,
+                })
             }
             _ => Err("switch needs url".into()),
         },

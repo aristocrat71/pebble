@@ -39,36 +39,15 @@ pub fn tab_matches(title: &str, url: &str) -> bool {
     words.iter().all(|w| w.len() >= 3 && title.contains(w))
 }
 
-/// The open tabs that show the site of `url`, as indexes into `titles`. Sites end their
-/// titles with their name, as in "Some video - YouTube", so tabs that do are kept and
-/// tabs that only contain it, as "YouTube Music" does, count only when none do.
-pub fn tabs_for(url: &str, titles: &[String]) -> Vec<usize> {
-    let site = site_words(url);
-    let matching: Vec<usize> = (0..titles.len())
-        .filter(|&i| tab_matches(&titles[i], url))
-        .collect();
-    let ends_with_site = |i: &usize| {
-        let lower = titles[*i].to_lowercase();
-        let last = lower
-            .split(|c: char| !c.is_alphanumeric())
-            .rfind(|w| !w.is_empty());
-        last.is_some_and(|w| site.iter().any(|s| s == w))
-    };
-    let strong: Vec<usize> = matching.iter().copied().filter(ends_with_site).collect();
-    if strong.is_empty() { matching } else { strong }
-}
-
-/// The site's name and any subdomain words: "music.youtube.com" is youtube and music.
-fn site_words(url: &str) -> Vec<String> {
-    let Some(host) = ::url::Url::parse(url)
+/// The words that name a site in its tab titles: "music.youtube.com" is "music youtube".
+pub fn site_name(url: &str) -> String {
+    let host = ::url::Url::parse(url)
         .ok()
         .and_then(|u| u.host_str().map(str::to_lowercase))
-    else {
-        return Vec::new();
-    };
+        .unwrap_or_default();
     let parts: Vec<&str> = host.trim_start_matches("www.").split('.').collect();
     match parts.len() {
-        0 | 1 => Vec::new(),
-        n => parts[..n - 1].iter().map(|p| p.to_string()).collect(),
+        0 | 1 => host,
+        n => parts[..n - 1].join(" "),
     }
 }

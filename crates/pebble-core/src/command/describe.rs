@@ -23,8 +23,8 @@ pub fn describe(cmd: &Command) -> String {
         }
         Command::OpenApp { name } => format!("open or switch to the app {name:?}"),
         Command::OpenUrl { url } => format!("open {url} in a new tab"),
-        Command::SwitchUrl { url } => {
-            format!("switch to an open tab of {url}, or open it in a new tab")
+        Command::SwitchTab { name, url } => {
+            format!("switch to the open tab named {name:?}, or open {url}")
         }
         Command::Wait { ms } => format!("wait {ms} ms"),
         Command::ClickLabel { label } => format!("click the element labelled {label:?}"),

@@ -163,7 +163,7 @@ fn describe_says_each_command() {
     );
     assert_eq!(
         describe(&one("switch url youtube.com")),
-        "switch to an open tab of https://youtube.com/, or open it in a new tab"
+        "switch to the open tab named \"youtube\", or open https://youtube.com/"
     );
     assert_eq!(describe(&one("press cmd+t")), "press cmd+t");
     assert_eq!(describe(&one("scroll up 3")), "scroll up 3 lines");
@@ -314,21 +314,10 @@ fn menu_and_media_parse() {
 }
 
 #[test]
-fn a_site_s_tabs_are_those_that_end_with_its_name_first() {
-    use pebble_core::command::tabs_for;
-    let titles: Vec<String> = [
-        "YouTube Music",
-        "Radiohead - Let Down - YouTube",
-        "aristocrat71/pebble · GitHub",
-        "(3) YouTube",
-        "Song - YouTube Music",
-    ]
-    .map(String::from)
-    .to_vec();
-    assert_eq!(tabs_for("https://www.youtube.com/", &titles), [1, 3]);
-    assert_eq!(tabs_for("https://music.youtube.com/", &titles), [0, 4]);
-    assert_eq!(tabs_for("https://github.com/", &titles), [2]);
-    assert!(tabs_for("https://www.reddit.com/", &titles).is_empty());
-    let only_music = vec!["YouTube Music".to_string()];
-    assert_eq!(tabs_for("https://www.youtube.com/", &only_music), [0]);
+fn a_site_is_named_by_its_host_without_the_ending() {
+    use pebble_core::command::site_name;
+    assert_eq!(site_name("https://www.youtube.com/"), "youtube");
+    assert_eq!(site_name("https://music.youtube.com/"), "music youtube");
+    assert_eq!(site_name("https://github.com"), "github");
+    assert_eq!(site_name("http://localhost:3000/"), "localhost");
 }
