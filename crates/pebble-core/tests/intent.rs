@@ -124,6 +124,10 @@ fn typing_keys_and_scrolling() {
     assert_eq!(get("scroll down ten"), scroll(Direction::Down, 40));
     assert_eq!(get("scroll down 30"), scroll(Direction::Down, 40));
     assert_eq!(get("scroll left 2"), scroll(Direction::Left, 8));
+    assert_eq!(get("Scroll five."), scroll(Direction::Down, 20));
+    assert_eq!(get("scroll 7"), scroll(Direction::Down, 28));
+    assert_eq!(get("scroll"), scroll(Direction::Down, 12));
+    assert_eq!(get("scroll sideways"), Err("scroll sideways".into()));
 }
 
 #[test]

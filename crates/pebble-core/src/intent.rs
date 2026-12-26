@@ -341,25 +341,33 @@ fn scroll(first: &str, rest: &[&str]) -> Option<Vec<Command>> {
     if first != "scroll" {
         return None;
     }
-    let direction = match rest.first().copied().unwrap_or("down") {
-        "up" => Direction::Up,
-        "down" => Direction::Down,
-        "left" => Direction::Left,
-        "right" => Direction::Right,
-        _ => return None,
+    let (direction, rest) = match rest.split_first() {
+        Some((&"up", rest)) => (Direction::Up, rest),
+        Some((&"down", rest)) => (Direction::Down, rest),
+        Some((&"left", rest)) => (Direction::Left, rest),
+        Some((&"right", rest)) => (Direction::Right, rest),
+        // "scroll five": no direction is down.
+        _ => (Direction::Down, rest),
     };
+    if rest.len() > 1 {
+        return None;
+    }
     // A level from 1, a light scroll, to 10; speech may write "five" for 5.
-    let level = rest.get(1).and_then(|n| {
-        n.parse::<u32>()
-            .ok()
-            .or_else(|| NUMBERS.iter().position(|w| w == n).map(|i| i as u32 + 1))
-            .or_else(|| (*n == "ten").then_some(10))
-    });
-    let level = level.unwrap_or(SCROLL_LEVEL).clamp(1, 10);
+    let level = match rest.first() {
+        None => SCROLL_LEVEL,
+        Some(n) => level_of(n)?,
+    };
     Some(vec![Command::Scroll {
         direction,
-        amount: level * LINES_PER_LEVEL,
+        amount: level.clamp(1, 10) * LINES_PER_LEVEL,
     }])
+}
+
+fn level_of(n: &str) -> Option<u32> {
+    n.parse::<u32>()
+        .ok()
+        .or_else(|| NUMBERS.iter().position(|w| *w == n).map(|i| i as u32 + 1))
+        .or_else(|| (n == "ten").then_some(10))
 }
 
 /// An installed app first, then a menu item, then a website: "open youtube" is youtube.com.
