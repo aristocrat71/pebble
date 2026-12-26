@@ -153,7 +153,6 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     windows::make_panels(app)?;
     windows::follow_cursor(app.handle().clone());
     start_keys(app.handle());
-    voice::warm(app.handle());
     setup::show_if_needed(app.handle());
     Ok(())
 }
