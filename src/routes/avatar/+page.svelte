@@ -63,7 +63,7 @@
     align-items: flex-start;
   }
   .question {
-    max-width: 370px;
+    max-width: 630px;
     padding: 4px 6px;
     border: 2px solid #000;
     background: #fff;

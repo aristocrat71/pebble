@@ -60,15 +60,20 @@ pub struct Tab {
 
 impl Tab {
     /// "Title - github.com/aristocrat71/pebble": the address without its scheme or www.
+    /// Long titles are cut, so the address still shows in one line.
     pub fn shown(&self) -> String {
         let url = self
             .url
             .split_once("://")
             .map_or(self.url.as_str(), |(_, u)| u);
         let url = url.trim_start_matches("www.").trim_end_matches('/');
+        let title = match self.title.char_indices().nth(45) {
+            Some((i, _)) => format!("{}…", &self.title[..i]),
+            None => self.title.clone(),
+        };
         match url.is_empty() {
-            true => self.title.clone(),
-            false => format!("{} - {url}", self.title),
+            true => title,
+            false => format!("{title} - {url}"),
         }
     }
 }

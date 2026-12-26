@@ -382,6 +382,11 @@ fn a_tab_is_shown_as_its_title_and_short_address() {
         "Home - youtube.com"
     );
     assert_eq!(tab("New Tab", "").shown(), "New Tab");
+    let long = "a".repeat(60);
+    assert_eq!(
+        tab(&long, "https://x.com").shown(),
+        format!("{}… - x.com", "a".repeat(45))
+    );
 }
 
 #[test]
