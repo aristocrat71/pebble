@@ -1,13 +1,13 @@
 //! The debug trail: a click-through panel at the top left that shows each run as it
-//! happens. Opened only when Pebble starts with the argument logger=1.
+//! happens. The tray menu turns it on and off.
 
 use pebble_core::trace::Event;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri_nspanel::ManagerExt;
 
 use crate::windows;
 
-pub const FLAG: &str = "logger=1";
 const LABEL: &str = "trail";
 const MAX_TEXT: usize = 300;
 
@@ -18,11 +18,19 @@ pub struct Line {
     text: String,
 }
 
-pub fn wanted() -> bool {
-    std::env::args().any(|a| a == FLAG)
+/// The window is made the first time it is shown. After that it is only hidden, so it
+/// keeps its lines, and new ones still arrive while it is off.
+pub fn show(app: &AppHandle, on: bool) -> tauri::Result<()> {
+    match app.get_webview_panel(LABEL) {
+        Ok(panel) if on => panel.order_front_regardless(),
+        Ok(panel) => panel.hide(),
+        Err(_) if on => open(app)?,
+        Err(_) => {}
+    }
+    Ok(())
 }
 
-pub fn open(app: &AppHandle) -> tauri::Result<()> {
+fn open(app: &AppHandle) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("/trail".into()))
         .position(8.0, 32.0)
         .inner_size(460.0, 320.0)
@@ -54,35 +62,12 @@ pub fn watcher(app: &AppHandle) -> impl FnMut(&Event) + Send + 'static {
 fn line(event: &Event) -> Option<Line> {
     let (kind, text) = match event {
         Event::InputReceived { text, .. } => ("request", text.clone()),
-        Event::Observation { app, elements, .. } => {
-            let marked: Vec<String> = elements
-                .iter()
-                .filter(|e| e.selected || e.focused)
-                .take(3)
-                .map(|e| format!("{:?}", e.label))
-                .collect();
-            let marked = match marked.is_empty() {
-                true => String::new(),
-                false => format!(", selected or focused: {}", marked.join(", ")),
-            };
-            (
-                "sees",
-                format!("{app}, {} elements{marked}", elements.len()),
-            )
-        }
-        Event::ModelReply { text, ms, .. } => (
-            "thinks",
-            format!("{} ({:.1} s)", text.trim(), *ms as f64 / 1000.0),
-        ),
-        Event::ModelError { error } => ("error", error.clone()),
-        Event::ParseError { line, reason } => ("error", format!("{line}: {reason}")),
         Event::GateVerdict {
             command,
             verdict,
             reason,
         } if verdict != "allow" => ("asks", format!("{verdict} {command}: {reason}")),
         Event::UserAnswer { question, answer } => ("asks", format!("{question} {answer}")),
-        Event::DryRun { would, .. } => ("does", format!("dry run: {would}")),
         Event::ExecutionResult {
             command, ok: true, ..
         } => ("does", command.clone()),
@@ -91,8 +76,12 @@ fn line(event: &Event) -> Option<Line> {
             format!("{command}: {}", error.as_deref().unwrap_or("failed")),
         ),
         Event::BatchCut { dropped } => ("does", format!("screen changed, {dropped} skipped")),
-        Event::LiveRefused { reason } => ("error", reason.clone()),
+        Event::NoStopKey => ("error", "the stop key (Esc twice) is not available".into()),
         Event::LimitReached { limit } => ("end", format!("limit: {limit}")),
+        Event::Matched { commands, ms } => {
+            ("matched", format!("{} ({ms} ms)", commands.join(", then ")))
+        }
+        Event::NotUnderstood { part } => ("error", format!("not understood: {part}")),
         Event::RunFinished { outcome } => ("end", outcome.clone()),
         _ => return None,
     };

@@ -20,7 +20,7 @@ pub struct Shell {
     /// The app that was in front when the text bar opened.
     pub bar_owner: Mutex<Option<AppRef>>,
     pub run: RunFlags,
-    /// False if the key tap failed. Live mode then refuses to start: no stop key.
+    /// False if the key tap failed. Pebble then refuses to act: there is no stop key.
     pub keys_ok: AtomicBool,
 }
 
@@ -61,5 +61,11 @@ impl Shell {
 
     pub fn error(&self, msg: &str) {
         let _ = self.log.write("ERROR", msg);
+    }
+
+    /// Shows `msg` next to the avatar for a few seconds, and logs it.
+    pub fn note(&self, app: &AppHandle, msg: &str) {
+        self.error(msg);
+        let _ = app.emit("note", msg);
     }
 }

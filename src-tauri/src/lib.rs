@@ -2,7 +2,6 @@ mod agent;
 mod bar;
 mod control;
 mod live;
-mod screen;
 mod settings;
 mod setup;
 mod shell;
@@ -18,7 +17,7 @@ use pebble_platform::{GlobalKeys, HotKey};
 use shell::Shell;
 use std::sync::atomic::Ordering;
 
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{App, AppHandle, Manager};
 
@@ -62,23 +61,34 @@ fn start_keys(app: &AppHandle) {
     let handle = app.clone();
     let shell = app.state::<Shell>();
     match MacKeys.start(Box::new(move |key| on_key(&handle, key))) {
-        // Live mode needs this: without the tap there is no Esc-twice stop key.
+        // Acting needs this: without the tap there is no Esc-twice stop key.
         Ok(()) => shell.keys_ok.store(true, Ordering::SeqCst),
         Err(e) => shell.error(&format!("global keys not started: {e}")),
+    }
+}
+
+/// macOS flips the check mark before this runs, so it holds the wanted state.
+fn toggle_trail(app: &AppHandle, item: &CheckMenuItem<tauri::Wry>) {
+    let shown = item.is_checked().and_then(|on| trail::show(app, on));
+    if let Err(e) = shown {
+        app.state::<Shell>().error(&format!("debug trail: {e}"));
+        let _ = item.set_checked(false);
     }
 }
 
 fn make_tray(app: &App) -> tauri::Result<()> {
     let bar = MenuItem::with_id(app, "bar", "Open text bar", true, None::<&str>)?;
     let perms = MenuItem::with_id(app, "setup", "Permissions…", true, None::<&str>)?;
+    let trail = CheckMenuItem::with_id(app, "trail", "Debug trail", true, false, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Pebble", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&bar, &perms, &quit])?;
+    let menu = Menu::with_items(app, &[&bar, &perms, &trail, &quit])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().expect("app icon").clone())
         .menu(&menu)
-        .on_menu_event(|app, event| match event.id().as_ref() {
+        .on_menu_event(move |app, event| match event.id().as_ref() {
             "bar" => bar::open(app),
             "setup" => setup::show(app),
+            "trail" => toggle_trail(app, &trail),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -104,10 +114,6 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     make_tray(app)?;
     windows::make_panels(app)?;
     windows::follow_cursor(app.handle().clone());
-    if trail::wanted() {
-        trail::open(app.handle())?;
-        app.state::<Shell>().info("debug trail on");
-    }
     start_keys(app.handle());
     voice::warm(app.handle());
     setup::show_if_needed(app.handle());

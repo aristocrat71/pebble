@@ -1,6 +1,6 @@
 use super::{Command, Direction};
 
-/// What a command would do. The dry-run executor only reports this.
+/// What a command does, in words, for the debug trail and the trace.
 pub fn describe(cmd: &Command) -> String {
     match cmd {
         Command::Click { x, y } => format!("click at screenshot pixel ({x}, {y})"),
@@ -26,6 +26,9 @@ pub fn describe(cmd: &Command) -> String {
             format!("switch to an open tab of {url}, or open it in a new tab")
         }
         Command::Wait { ms } => format!("wait {ms} ms"),
+        Command::ClickLabel { label } => format!("click the element labelled {label:?}"),
+        Command::Menu { item } => format!("choose the menu item {item:?}"),
+        Command::Media { key } => format!("press the media key {}", key.name()),
         Command::Done => "finish the run".into(),
     }
 }

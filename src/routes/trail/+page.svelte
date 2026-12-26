@@ -52,6 +52,7 @@
   .sees .kind { color: #06c; }
   .thinks .kind { color: #808; }
   .does .kind { color: #070; }
+  .matched .kind { color: #a50; }
   .asks .kind { color: #b60; }
   .error .kind, .error { color: #c00; }
   .end .kind { color: #666; }

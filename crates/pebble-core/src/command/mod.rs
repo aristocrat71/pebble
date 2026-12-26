@@ -3,28 +3,23 @@
 
 mod apps;
 mod coords;
-mod dialect;
-mod dry_run;
+mod describe;
 mod keys;
-mod prompt;
-mod tools;
 mod url;
 
 pub use apps::closest_app;
+pub(crate) use apps::distance;
 pub use coords::{from_screen, to_screen};
-pub use dialect::Dialect;
-pub use dry_run::describe;
+pub use describe::describe;
 pub use keys::parse_keys;
-pub use prompt::SYSTEM_PROMPT;
-pub use tools::{TOOLS_SYSTEM_PROMPT, parse_tools, tool_list};
 pub use url::{parse_url, tab_matches};
 
 use serde::Serialize;
 
 pub const MAX_BATCH: usize = 10;
 const MAX_LINE: usize = 4096;
-const COMMAND_WORDS: [&str; 8] = [
-    "click", "drag", "type", "press", "scroll", "open", "wait", "done",
+const COMMAND_WORDS: [&str; 10] = [
+    "click", "drag", "type", "press", "scroll", "open", "wait", "done", "menu", "media",
 ];
 const MAX_TYPE: usize = 2000;
 const MAX_WAIT_MS: u32 = 10_000;
@@ -39,6 +34,37 @@ pub enum Direction {
     Down,
     Left,
     Right,
+}
+
+/// The Mac's media keys. They reach whatever is playing, even a video in a browser.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaKey {
+    PlayPause,
+    Next,
+    Previous,
+    VolumeUp,
+    VolumeDown,
+    Mute,
+}
+
+impl MediaKey {
+    pub const ALL: [(&str, MediaKey); 6] = [
+        ("playpause", MediaKey::PlayPause),
+        ("next", MediaKey::Next),
+        ("previous", MediaKey::Previous),
+        ("volumeup", MediaKey::VolumeUp),
+        ("volumedown", MediaKey::VolumeDown),
+        ("mute", MediaKey::Mute),
+    ];
+
+    pub fn name(self) -> &'static str {
+        MediaKey::ALL
+            .iter()
+            .find(|(_, k)| *k == self)
+            .map(|(n, _)| *n)
+            .unwrap_or_default()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -85,6 +111,17 @@ pub enum Command {
     Wait {
         ms: u32,
     },
+    /// Clicks the front window's element with this label, found when it runs.
+    ClickLabel {
+        label: String,
+    },
+    /// Chooses the front app's menu item with this title.
+    Menu {
+        item: String,
+    },
+    Media {
+        key: MediaKey,
+    },
     Done,
 }
 
@@ -123,6 +160,7 @@ pub fn parse_line(line: &str) -> Option<Result<Command, String>> {
     Some(match word.as_str() {
         // Small models often write click #N for an element.
         "click" if rest.starts_with('#') => element(rest).map(|n| Command::PressElement { n }),
+        "click" if rest.starts_with('"') => quoted(rest).map(|label| Command::ClickLabel { label }),
         "click" => click(rest),
         "drag" => drag(rest),
         "type" if rest.starts_with('#') => type_element(rest),
@@ -132,6 +170,8 @@ pub fn parse_line(line: &str) -> Option<Result<Command, String>> {
         "scroll" => scroll(rest),
         "open" => open(rest),
         "wait" => number(rest, MAX_WAIT_MS, "wait").map(|ms| Command::Wait { ms }),
+        "menu" => quoted(rest).map(|item| Command::Menu { item }),
+        "media" => media(rest),
         _ => done(rest),
     })
 }
@@ -211,6 +251,15 @@ fn type_text(rest: &str) -> Result<Command, String> {
         }
     }
     quoted(rest).map(|text| Command::Type { text })
+}
+
+fn media(rest: &str) -> Result<Command, String> {
+    let wanted = rest.to_ascii_lowercase();
+    MediaKey::ALL
+        .iter()
+        .find(|(name, _)| *name == wanted)
+        .map(|(_, key)| Command::Media { key: *key })
+        .ok_or_else(|| "media needs playpause, next, previous, volumeup, volumedown or mute".into())
 }
 
 fn quoted(rest: &str) -> Result<String, String> {

@@ -2,14 +2,28 @@ use std::process::Command;
 use std::thread::sleep;
 use std::time::Duration;
 
+use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
 use objc2_core_foundation::{CFRetained, CGPoint};
 use objc2_core_graphics::{
     CGDisplayBounds, CGEvent, CGEventField, CGEventFlags, CGEventTapLocation, CGEventType,
     CGMainDisplayID, CGMouseButton, CGScrollEventUnit,
 };
+use objc2_foundation::NSPoint;
 
 use super::keycodes::{keycode, modifier};
-use crate::Input;
+use crate::{Input, MediaKey};
+
+/// macOS's numbers for the media keys, from IOKit's ev_keymap.h.
+fn media_code(key: MediaKey) -> isize {
+    match key {
+        MediaKey::VolumeUp => 0,
+        MediaKey::VolumeDown => 1,
+        MediaKey::Mute => 7,
+        MediaKey::PlayPause => 16,
+        MediaKey::Next => 17,
+        MediaKey::Previous => 18,
+    }
+}
 
 /// Written into every event Pebble posts, so the key tap can tell them from the user's.
 pub const PEBBLE_MARK: i64 = 0x7065_6262;
@@ -52,6 +66,33 @@ fn open(args: &[&str]) -> Result<(), String> {
 }
 
 impl Input for MacInput {
+    /// Media keys are not key events: they are "system defined" events of subtype 8.
+    fn media_key(&self, key: MediaKey) -> Result<(), String> {
+        for state in [0xa, 0xb] {
+            let data1 = (media_code(key) << 16) | (state << 8);
+            let event = NSEvent::otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2(
+                NSEventType::SystemDefined,
+                NSPoint::new(0.0, 0.0),
+                NSEventModifierFlags((state << 8) as usize),
+                0.0,
+                0,
+                None,
+                8,
+                data1,
+                -1,
+            )
+            .and_then(|e| e.CGEvent())
+            .ok_or("could not create the media key event")?;
+            CGEvent::set_integer_value_field(
+                Some(&event),
+                CGEventField::EventSourceUserData,
+                PEBBLE_MARK,
+            );
+            CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+        }
+        Ok(())
+    }
+
     fn click(&self, x: f64, y: f64) -> Result<(), String> {
         let at = CGPoint::new(x, y);
         mouse(CGEventType::MouseMoved, at)?;
@@ -76,9 +117,11 @@ impl Input for MacInput {
     }
 
     fn type_text(&self, text: &str) -> Result<(), String> {
-        let units: Vec<u16> = text.encode_utf16().collect();
-        // Apps drop long unicode strings in one event, so send small chunks.
-        for chunk in units.chunks(16) {
+        // One character per event: terminals read only the first character of an event,
+        // so "make dev" sent in one event arrived as "m".
+        let mut buf = [0u16; 2];
+        for ch in text.chars() {
+            let chunk = ch.encode_utf16(&mut buf);
             for down in [true, false] {
                 let event = CGEvent::new_keyboard_event(None, 0, down);
                 if let Some(e) = &event {
@@ -92,7 +135,7 @@ impl Input for MacInput {
                 }
                 post(event)?;
             }
-            sleep(Duration::from_millis(10));
+            sleep(Duration::from_millis(4));
         }
         Ok(())
     }

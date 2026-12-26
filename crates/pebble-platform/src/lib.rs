@@ -2,9 +2,6 @@
 
 #[cfg(target_os = "macos")]
 pub mod macos;
-mod shot;
-
-pub use shot::{SHOT_WIDTH, Shot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HotKey {
@@ -40,15 +37,13 @@ pub trait FrontApp {
 pub enum Permission {
     InputMonitoring,
     Accessibility,
-    ScreenRecording,
     Microphone,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 4] = [
+    pub const ALL: [Permission; 3] = [
         Permission::InputMonitoring,
         Permission::Accessibility,
-        Permission::ScreenRecording,
         Permission::Microphone,
     ];
 }
@@ -69,6 +64,7 @@ pub trait Input {
     fn press(&self, keys: &[String]) -> Result<(), String>;
     /// Positive `dy` scrolls up, positive `dx` scrolls left, both in lines.
     fn scroll(&self, dx: i32, dy: i32) -> Result<(), String>;
+    fn media_key(&self, key: MediaKey) -> Result<(), String>;
     fn open_app(&self, name: &str) -> Result<(), String>;
     /// Names of the apps that `open_app` can open, without ".app".
     fn installed_apps(&self) -> Vec<String>;
@@ -85,12 +81,8 @@ pub trait Inspect {
     fn window_title(&self, pid: i32) -> String;
 }
 
-pub trait Screen {
-    /// The main display, downscaled to `SHOT_WIDTH` pixels wide.
-    fn capture(&self) -> Result<Shot, String>;
-}
-
-pub use pebble_core::observe::{Element, Shortcut};
+pub use pebble_core::command::MediaKey;
+pub use pebble_core::observe::Element;
 
 pub trait Elements {
     /// The front window's buttons, links and fields, in screen order.
@@ -99,12 +91,8 @@ pub trait Elements {
     fn press(&self, pid: i32, el: &Element) -> Result<(), String>;
     /// Finds `el` again and gives it keyboard focus.
     fn focus(&self, pid: i32, el: &Element) -> Result<(), String>;
-    /// The app's menu items that have a keyboard shortcut.
-    fn shortcuts(&self, pid: i32) -> Vec<Shortcut>;
-}
-
-pub trait Memory {
-    fn pebble_mb(&self) -> u64;
-    /// Summed over every model server process, such as Ollama's app and its runner.
-    fn model_server_mb(&self) -> u64;
+    /// The titles of the app's enabled menu items.
+    fn menu_items(&self, pid: i32) -> Vec<String>;
+    /// Chooses the enabled menu item with this title.
+    fn press_menu(&self, pid: i32, title: &str) -> Result<(), String>;
 }

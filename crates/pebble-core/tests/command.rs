@@ -155,7 +155,7 @@ fn type_text_has_a_length_limit() {
 }
 
 #[test]
-fn dry_run_describes_each_command() {
+fn describe_says_each_command() {
     use pebble_core::command::describe;
     assert_eq!(
         describe(&one("open url youtube.com")),
@@ -163,17 +163,6 @@ fn dry_run_describes_each_command() {
     );
     assert_eq!(describe(&one("press cmd+t")), "press cmd+t");
     assert_eq!(describe(&one("scroll up 3")), "scroll up 3 lines");
-}
-
-#[test]
-fn prompt_example_parses() {
-    let example = pebble_core::command::SYSTEM_PROMPT
-        .split("Example reply:\n")
-        .nth(1)
-        .unwrap();
-    let parsed = parse(example);
-    assert_eq!(parsed.commands.len(), 2);
-    assert!(parsed.errors.is_empty());
 }
 
 #[test]
@@ -216,6 +205,17 @@ fn app_names_match_despite_speech_errors() {
     assert_eq!(closest_app("youtube", &apps), None);
     assert_eq!(closest_app("Fider", &apps), Some("Finder"));
     assert_eq!(closest_app("", &apps), None);
+    let more = ["System Settings", "Settings Sync", "Visual Studio Code"].map(String::from);
+    assert_eq!(closest_app("settings", &more), Some("System Settings"));
+    assert_eq!(
+        closest_app("system setings", &more),
+        Some("System Settings")
+    );
+    assert_eq!(
+        closest_app("studio code", &more),
+        Some("Visual Studio Code")
+    );
+    assert_eq!(closest_app("youtube", &more), None);
 }
 
 #[test]
@@ -282,4 +282,29 @@ fn drag_parses_two_points() {
     }
     let said = pebble_core::command::describe(&one("drag 1 2 3 4"));
     assert_eq!(said, "drag from (1, 2) to (3, 4)");
+}
+
+#[test]
+fn menu_and_media_parse() {
+    use pebble_core::command::MediaKey;
+    assert_eq!(
+        one("menu \"New Tab\""),
+        Command::Menu {
+            item: "New Tab".into()
+        }
+    );
+    assert_eq!(
+        one("media next"),
+        Command::Media {
+            key: MediaKey::Next
+        }
+    );
+    assert!(bad("media louder").contains("playpause"));
+    assert!(bad("menu New Tab").contains("quoted"));
+    assert_eq!(
+        one("click \"Search\""),
+        Command::ClickLabel {
+            label: "Search".into()
+        }
+    );
 }
