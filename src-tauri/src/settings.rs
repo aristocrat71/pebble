@@ -12,6 +12,17 @@ pub struct Settings {
     pub speech_model: PathBuf,
     /// Your own names after open, switch to or go to: `{"music": "youtube music"}`.
     pub aliases: BTreeMap<String, String>,
+    pub avatar_gradient: Gradient,
+}
+
+/// The three paint colours of the avatar stone.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Gradient {
+    #[default]
+    Ocean,
+    Lime,
+    Candy,
 }
 
 impl Settings {
@@ -37,6 +48,7 @@ impl Default for Settings {
         Self {
             speech_model: models.join("parakeet-tdt-0.6b-v2-Q8_0.gguf"),
             aliases: BTreeMap::new(),
+            avatar_gradient: Gradient::default(),
         }
     }
 }

@@ -26,6 +26,11 @@ fn current_state(shell: tauri::State<Shell>) -> State {
     shell.state()
 }
 
+#[tauri::command]
+fn avatar_gradient(shell: tauri::State<Shell>) -> settings::Gradient {
+    shell.settings.avatar_gradient
+}
+
 fn on_key(app: &AppHandle, key: HotKey) {
     let shell = app.state::<Shell>();
     match key {
@@ -122,6 +127,7 @@ pub fn run() {
         .plugin(tauri_nspanel::init())
         .invoke_handler(tauri::generate_handler![
             current_state,
+            avatar_gradient,
             bar::submit_text,
             setup::permissions,
             setup::grant_permission,
