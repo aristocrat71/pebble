@@ -1,27 +1,35 @@
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver};
+use std::time::Instant;
 
-use pebble_core::State;
 use pebble_core::trace::InputKind;
-use pebble_speech::{Engine, Recording};
+use pebble_speech::resample::resample;
+use pebble_speech::vad::Segmenter;
+use pebble_speech::{Engine, Listener, SPEECH_RATE};
 use tauri::{AppHandle, Manager};
 
 use crate::agent::{self, Input};
 use crate::shell::Shell;
 
-/// A recording shorter than this was a slip of the key, not a request.
-const SHORTEST: Duration = Duration::from_millis(300);
+/// A microphone that gives only zeros this long was refused by macOS.
+const SILENT_CHECK_MS: u64 = 3000;
 
-/// The microphone while it records, and the speech model, kept loaded between requests.
+/// The open microphone while listening is on, and the speech model, kept loaded.
 pub struct Voice {
-    recording: Mutex<Option<Recording>>,
+    listening: AtomicBool,
+    /// Counts each start and stop. A request heard in an earlier session never runs.
+    session: AtomicU64,
+    mic: Mutex<Option<Listener>>,
     engine: Mutex<Engine>,
 }
 
 impl Voice {
     pub fn new(model: &std::path::Path) -> Self {
         Self {
-            recording: Mutex::new(None),
+            listening: AtomicBool::new(false),
+            session: AtomicU64::new(0),
+            mic: Mutex::new(None),
             engine: Mutex::new(Engine::new(model)),
         }
     }
@@ -54,71 +62,95 @@ pub fn warm(app: &AppHandle) {
     });
 }
 
-pub fn start(app: &AppHandle) {
-    let app = app.clone();
-    std::thread::spawn(move || match Recording::start() {
-        Ok(rec) => *app.state::<Voice>().recording.lock().unwrap() = Some(rec),
-        Err(e) => {
-            let shell = app.state::<Shell>();
-            shell.error(&format!("microphone: {e}"));
-            shell.set_state(&app, State::Idle);
-        }
-    });
+pub fn is_listening(app: &AppHandle) -> bool {
+    app.state::<Voice>().listening.load(Ordering::SeqCst)
 }
 
-pub fn finish(app: &AppHandle) {
+/// Opens the microphone on another thread: keys arrive on the key tap's thread.
+pub fn start(app: &AppHandle) {
+    let voice = app.state::<Voice>();
+    voice.listening.store(true, Ordering::SeqCst);
+    let shell = app.state::<Shell>();
+    shell.set_state(app, shell.state().on_listen_toggle(true));
+    let session = voice.session.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
     std::thread::spawn(move || {
-        let shell = app.state::<Shell>();
-        let Some(rec) = wait_for_recording(&app) else {
-            shell.error("the microphone was not open");
-            return shell.set_state(&app, State::Idle);
-        };
-        let take = rec.stop();
-        if take.duration() < SHORTEST || take.is_silent() {
-            shell.info("heard nothing; if macOS asked for the microphone, allow it and try again");
-            return shell.set_state(&app, State::Idle);
-        }
-        let samples = take.samples();
-        drop(take);
+        let (tx, rx) = mpsc::channel();
         let voice = app.state::<Voice>();
-        let heard = {
-            let mut engine = voice.engine.lock().unwrap();
-            match engine.load() {
-                Ok(()) => engine.transcribe(&samples),
-                Err(e) => Err(e),
+        let shell = app.state::<Shell>();
+        match Listener::start(tx) {
+            // A stop that came while the microphone opened wins: dropping it closes it.
+            Ok(_) if voice.session.load(Ordering::SeqCst) != session => {}
+            Ok(mic) => {
+                let rate = mic.rate();
+                *voice.mic.lock().unwrap() = Some(mic);
+                shell.info("listening");
+                hear(&app, rx, rate, session);
             }
-        };
-        let audio_ms = (samples.len() as u64 * 1000) / u64::from(pebble_speech::SPEECH_RATE);
-        match heard {
-            Ok(text) if !text.is_empty() => {
-                let input = Input {
-                    kind: InputKind::Voice,
-                    text,
-                    audio_ms: Some(audio_ms),
-                };
-                tauri::async_runtime::spawn(agent::run(app.clone(), input));
-            }
-            Ok(_) => shell.set_state(&app, State::Idle),
             Err(e) => {
-                shell.error(&e.to_string());
-                shell.set_state(&app, State::Idle);
+                shell.note(&app, &format!("microphone: {e}"));
+                stop(&app);
             }
         }
     });
 }
 
-/// The microphone opens on another thread, so a very quick second press can arrive first.
-fn wait_for_recording(app: &AppHandle) -> Option<Recording> {
+/// Closes the microphone. Requests already heard but not yet run are dropped.
+pub fn stop(app: &AppHandle) {
     let voice = app.state::<Voice>();
-    let deadline = Instant::now() + Duration::from_secs(1);
-    loop {
-        if let Some(rec) = voice.recording.lock().unwrap().take() {
-            return Some(rec);
+    voice.listening.store(false, Ordering::SeqCst);
+    voice.session.fetch_add(1, Ordering::SeqCst);
+    voice.mic.lock().unwrap().take();
+    let shell = app.state::<Shell>();
+    shell.set_state(app, shell.state().on_listen_toggle(false));
+}
+
+/// Runs until the microphone closes: cuts its sound into requests and runs each in turn.
+fn hear(app: &AppHandle, sound: Receiver<Vec<f32>>, rate: u32, session: u64) {
+    let voice = app.state::<Voice>();
+    let mut segmenter = Segmenter::new(rate);
+    let (mut heard, mut loudest) = (0u64, 0f32);
+    for chunk in sound {
+        if heard < SILENT_CHECK_MS {
+            heard += chunk.len() as u64 * 1000 / u64::from(rate.max(1));
+            loudest = chunk.iter().fold(loudest, |m, s| m.max(s.abs()));
+            if heard >= SILENT_CHECK_MS && loudest == 0.0 {
+                let msg = "the microphone gives only silence: allow Pebble under Microphone";
+                app.state::<Shell>().note(app, msg);
+            }
         }
-        if Instant::now() > deadline {
-            return None;
+        for request in segmenter.push(&chunk) {
+            if voice.session.load(Ordering::SeqCst) != session {
+                return;
+            }
+            run(app, &request, rate);
         }
-        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn run(app: &AppHandle, request: &[f32], rate: u32) {
+    let shell = app.state::<Shell>();
+    let samples: Vec<f32> = resample(request, rate, SPEECH_RATE)
+        .into_iter()
+        .map(|s| s.clamp(-1.0, 1.0))
+        .collect();
+    let voice = app.state::<Voice>();
+    let heard = {
+        let mut engine = voice.engine.lock().unwrap();
+        engine.load().and_then(|()| engine.transcribe(&samples))
+    };
+    let audio_ms = (samples.len() as u64 * 1000) / u64::from(SPEECH_RATE);
+    match heard {
+        Ok(text) if !text.is_empty() => {
+            let input = Input {
+                kind: InputKind::Voice,
+                text,
+                audio_ms: Some(audio_ms),
+            };
+            // One request at a time, in the order they were said.
+            tauri::async_runtime::block_on(agent::run(app.clone(), input));
+        }
+        Ok(_) => {}
+        Err(e) => shell.error(&e.to_string()),
     }
 }
