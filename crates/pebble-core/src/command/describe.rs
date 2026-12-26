@@ -22,7 +22,8 @@ pub fn describe(cmd: &Command) -> String {
             format!("scroll {dir} {amount} lines")
         }
         Command::OpenApp { name } => format!("open or switch to the app {name:?}"),
-        Command::OpenUrl { url } => {
+        Command::OpenUrl { url } => format!("open {url} in a new tab"),
+        Command::SwitchUrl { url } => {
             format!("switch to an open tab of {url}, or open it in a new tab")
         }
         Command::Wait { ms } => format!("wait {ms} ms"),

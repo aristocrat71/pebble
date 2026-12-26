@@ -12,14 +12,14 @@ pub(crate) use apps::distance;
 pub use coords::{from_screen, to_screen};
 pub use describe::describe;
 pub use keys::parse_keys;
-pub use url::{parse_url, tab_matches};
+pub use url::{parse_url, tab_matches, tabs_for};
 
 use serde::Serialize;
 
 pub const MAX_BATCH: usize = 10;
 const MAX_LINE: usize = 4096;
-const COMMAND_WORDS: [&str; 10] = [
-    "click", "drag", "type", "press", "scroll", "open", "wait", "done", "menu", "media",
+const COMMAND_WORDS: [&str; 11] = [
+    "click", "drag", "type", "press", "scroll", "open", "switch", "wait", "done", "menu", "media",
 ];
 const MAX_TYPE: usize = 2000;
 const MAX_WAIT_MS: u32 = 10_000;
@@ -105,7 +105,12 @@ pub enum Command {
     OpenApp {
         name: String,
     },
+    /// Opens the address in a new tab.
     OpenUrl {
+        url: String,
+    },
+    /// Switches to an open tab of the site, or opens it in a new tab if none is open.
+    SwitchUrl {
         url: String,
     },
     Wait {
@@ -169,6 +174,12 @@ pub fn parse_line(line: &str) -> Option<Result<Command, String>> {
         "press" => keys::parse_keys(rest).map(|keys| Command::Press { keys }),
         "scroll" => scroll(rest),
         "open" => open(rest),
+        "switch" => match split_word(rest) {
+            (kind, target) if kind.eq_ignore_ascii_case("url") => {
+                url::parse_url(target).map(|url| Command::SwitchUrl { url })
+            }
+            _ => Err("switch needs url".into()),
+        },
         "wait" => number(rest, MAX_WAIT_MS, "wait").map(|ms| Command::Wait { ms }),
         "menu" => quoted(rest).map(|item| Command::Menu { item }),
         "media" => media(rest),

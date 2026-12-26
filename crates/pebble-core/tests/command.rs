@@ -159,6 +159,10 @@ fn describe_says_each_command() {
     use pebble_core::command::describe;
     assert_eq!(
         describe(&one("open url youtube.com")),
+        "open https://youtube.com/ in a new tab"
+    );
+    assert_eq!(
+        describe(&one("switch url youtube.com")),
         "switch to an open tab of https://youtube.com/, or open it in a new tab"
     );
     assert_eq!(describe(&one("press cmd+t")), "press cmd+t");
@@ -307,4 +311,24 @@ fn menu_and_media_parse() {
             label: "Search".into()
         }
     );
+}
+
+#[test]
+fn a_site_s_tabs_are_those_that_end_with_its_name_first() {
+    use pebble_core::command::tabs_for;
+    let titles: Vec<String> = [
+        "YouTube Music",
+        "Radiohead - Let Down - YouTube",
+        "aristocrat71/pebble · GitHub",
+        "(3) YouTube",
+        "Song - YouTube Music",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(tabs_for("https://www.youtube.com/", &titles), [1, 3]);
+    assert_eq!(tabs_for("https://music.youtube.com/", &titles), [0, 4]);
+    assert_eq!(tabs_for("https://github.com/", &titles), [2]);
+    assert!(tabs_for("https://www.reddit.com/", &titles).is_empty());
+    let only_music = vec!["YouTube Music".to_string()];
+    assert_eq!(tabs_for("https://www.youtube.com/", &only_music), [0]);
 }
