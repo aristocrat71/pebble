@@ -1,7 +1,7 @@
 use std::ptr::NonNull;
 
 use objc2_application_services::{AXError, AXUIElement};
-use objc2_core_foundation::{CFBoolean, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFNumber, CFRetained, CFString, CFType};
 
 use crate::Inspect;
 
@@ -39,6 +39,22 @@ pub(super) fn flag(el: &AXUIElement, name: &str) -> bool {
 
 pub(super) fn element(v: CFRetained<CFType>) -> Option<CFRetained<AXUIElement>> {
     v.downcast::<AXUIElement>().ok()
+}
+
+pub(super) fn children(el: &AXUIElement) -> Vec<CFRetained<AXUIElement>> {
+    elements(el, "AXChildren")
+}
+
+/// An attribute that holds a list of elements, such as `AXChildren` or `AXWindows`.
+pub(super) fn elements(el: &AXUIElement, name: &str) -> Vec<CFRetained<AXUIElement>> {
+    let Some(list) = attr(el, name) else {
+        return Vec::new();
+    };
+    let Some(list) = list.downcast_ref::<CFArray>() else {
+        return Vec::new();
+    };
+    let list = unsafe { &*(list as *const CFArray as *const CFArray<AXUIElement>) };
+    list.iter().collect()
 }
 
 pub(super) fn label(el: &AXUIElement) -> Option<String> {

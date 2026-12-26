@@ -92,7 +92,7 @@ pub fn check(cmd: &Command, ctx: &Context) -> Verdict {
             Some(word) => Verdict::Confirm(format!("the menu item {item:?} has {word:?}")),
             None => Verdict::Allow,
         },
-        Command::OpenUrl { url } => {
+        Command::OpenUrl { url } | Command::SwitchTab { url, .. } => {
             let lower = url.to_lowercase();
             match PAY_URL_WORDS.iter().find(|w| lower.contains(*w)) {
                 Some(w) => Verdict::Confirm(format!("the address looks like a payment page ({w})")),
@@ -110,6 +110,7 @@ fn blocked(cmd: &Command, ctx: &Context) -> Option<String> {
             | Command::Done
             | Command::OpenApp { .. }
             | Command::OpenUrl { .. }
+            | Command::SwitchTab { .. }
             | Command::Media { .. }
     );
     let settings = ctx.app.eq_ignore_ascii_case("system settings");

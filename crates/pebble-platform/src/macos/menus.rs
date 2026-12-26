@@ -1,7 +1,7 @@
 use objc2_application_services::{AXError, AXUIElement};
-use objc2_core_foundation::{CFArray, CFRetained, CFString};
+use objc2_core_foundation::CFString;
 
-use super::ax::{attr, element, flag, text};
+use super::ax::{attr, children, element, flag, text};
 
 /// A menu bar can hold hundreds of items, and each read is a call into the app.
 const MAX_ITEMS: usize = 600;
@@ -15,8 +15,12 @@ fn each_item(pid: i32, visit: &mut dyn FnMut(&AXUIElement, String) -> bool) {
         return;
     };
     let mut read = 0;
-    // The first menu is the Apple menu, the same in every app.
+    // The first menu is the Apple menu, the same in every app. History lists visited
+    // pages by title, and choosing one loads it over the current tab.
     for menu in children(&bar).iter().skip(1) {
+        if text(menu, "AXTitle").as_deref() == Some("History") {
+            continue;
+        }
         for item in children(menu).iter().flat_map(|m| children(m)) {
             if items(&item, visit, &mut read, 1) {
                 return;
@@ -76,15 +80,4 @@ pub fn press(pid: i32, wanted: &str) -> Result<(), String> {
         true
     });
     result
-}
-
-fn children(el: &AXUIElement) -> Vec<CFRetained<AXUIElement>> {
-    let Some(kids) = attr(el, "AXChildren") else {
-        return Vec::new();
-    };
-    let Some(kids) = kids.downcast_ref::<CFArray>() else {
-        return Vec::new();
-    };
-    let kids = unsafe { &*(kids as *const CFArray as *const CFArray<AXUIElement>) };
-    kids.iter().collect()
 }

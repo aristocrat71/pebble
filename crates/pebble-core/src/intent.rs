@@ -1,13 +1,17 @@
 //! Turns a request into commands by its words alone, with no model and no screenshot.
 //! Apps and menu items come from the Mac at the time of the request, not from a list here.
 
-use crate::command::{Command, Direction, MediaKey, closest_app, distance, parse_keys};
-use crate::observe::{Element, is_text_box};
+use std::collections::BTreeMap;
 
-/// What the Mac offers right now: installed apps and the front app's menu item titles.
+use crate::command::{Command, Direction, MediaKey, closest_app, distance, parse_keys, site_name};
+use crate::observe::{Element, Tab, is_text_box};
+
+/// What the Mac offers right now: installed apps and the front app's menu item titles,
+/// and the user's own names, such as "music" for "youtube music".
 pub struct Known<'a> {
     pub apps: &'a [String],
     pub menu: &'a [String],
+    pub aliases: &'a BTreeMap<String, String>,
 }
 
 const LEAD: [&str; 7] = ["please", "pebble", "hey", "can", "could", "you", "just"];
@@ -43,7 +47,12 @@ pub fn understand(request: &str, known: &Known) -> Result<Vec<Command>, String> 
             continue;
         }
         // After "open firefox", the menus are Firefox's, which can only be read once it is open.
-        let opened = |c: &Command| matches!(c, Command::OpenApp { .. } | Command::OpenUrl { .. });
+        let opened = |c: &Command| {
+            matches!(
+                c,
+                Command::OpenApp { .. } | Command::OpenUrl { .. } | Command::SwitchTab { .. }
+            )
+        };
         if out.iter().any(opened) {
             out.push(Command::Menu {
                 item: part.to_string(),
@@ -134,37 +143,89 @@ fn click(said: &str, known: &Known) -> Option<Vec<Command>> {
 /// and then the fewest other words. A text box wins a tie with a button, as
 /// "click search" means the search field; then the first in reading order.
 pub fn element_named(label: &str, elements: &[Element]) -> Option<usize> {
+    elements
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| fit(label, &e.label).map(|f| (f, !is_text_box(e), i)))
+        .min()
+        .map(|(.., i)| i)
+}
+
+/// How well `label` names `title`, lower is better: not exact, then wrong letters,
+/// then words the title has that were not said. None if a said word is missing.
+fn fit(label: &str, title: &str) -> Option<(bool, usize, usize)> {
     let bare = |t: &str| t.trim_end_matches(['…', '.']).trim().to_lowercase();
     let lower = label.to_lowercase();
     let said = content(lower.split_whitespace());
     if said.is_empty() {
         return None;
     }
-    elements
+    let lower = title.to_lowercase();
+    let has = content(lower.split(|c: char| !c.is_alphanumeric()));
+    let extra = has.len().saturating_sub(said.len());
+    if bare(title) == bare(label) {
+        return Some((false, 0, extra));
+    }
+    let wrong: Option<usize> = said
         .iter()
-        .enumerate()
-        .filter_map(|(i, e)| {
-            let exact = bare(&e.label) == bare(label);
-            let lower = e.label.to_lowercase();
-            let has = content(lower.split(|c: char| !c.is_alphanumeric()));
-            let wrong: Option<usize> = said
-                .iter()
-                .map(|w| {
-                    has.iter()
-                        .map(|h| distance(w, h))
-                        .min()
-                        .filter(|d| *d <= typos(w))
-                })
-                .sum();
-            let extra = has.len().saturating_sub(said.len());
-            let rank = |wrong| (!exact, wrong, extra, !is_text_box(e), i);
-            match (exact, wrong) {
-                (true, _) => Some(rank(0)),
-                (false, wrong) => wrong.map(rank),
-            }
+        .map(|w| {
+            has.iter()
+                .map(|h| distance(w, h))
+                .min()
+                .filter(|d| *d <= typos(w))
         })
+        .sum();
+    wrong.map(|wrong| (true, wrong, extra))
+}
+
+/// The open tabs whose title and address together have every word of `name`, allowing
+/// a misheard letter, as indexes into `tabs` in tab strip order. Many pages leave the
+/// site's name out of the title, so "github" must find github.com in the address.
+pub fn tabs_named(name: &str, tabs: &[Tab]) -> Vec<usize> {
+    (0..tabs.len())
+        .filter(|&i| fit(name, &format!("{} {}", tabs[i].title, tabs[i].url)).is_some())
+        .collect()
+}
+
+const NUMBERS: [&str; 9] = [
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+];
+
+/// Which of a shown list the user picked, as an index into `titles`: a number such as
+/// "2", "two", "second" or "the last one", or else words of one title, such as "music".
+pub fn pick(said: &str, titles: &[String]) -> Option<usize> {
+    let lower = said.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let n = titles.len();
+    // "the second one": an ordinal or a digit wins over the "one" after it.
+    let number = words
+        .iter()
+        .find_map(|w| match ORDINALS.iter().position(|o| o == w) {
+            Some(i) => Some(i + 1),
+            None if *w == "last" => Some(n),
+            None => w.trim_end_matches(char::is_alphabetic).parse().ok(),
+        })
+        .or_else(|| {
+            words
+                .iter()
+                .find_map(|w| NUMBERS.iter().position(|o| o == w))
+                .map(|i| i + 1)
+        });
+    if let Some(k) = number {
+        return (1..=n).contains(&k).then(|| k - 1);
+    }
+    let name: Vec<&str> = words
+        .into_iter()
+        .filter(|w| !matches!(*w, "tab" | "number" | "option" | "pick" | "choose"))
+        .collect();
+    let name = name.join(" ");
+    (0..n)
+        .filter_map(|i| fit(&name, &titles[i]).map(|f| (f, i)))
         .min()
-        .map(|(.., i)| i)
+        .map(|(_, i)| i)
 }
 
 /// Wrong letters a said word may have and still match: none for short words such as
@@ -175,7 +236,11 @@ fn typos(word: &str) -> usize {
 
 /// "next page" is forward and "previous page" is back, as in a browser.
 fn page_turn(words: &[&str]) -> Option<&'static str> {
-    let said: Vec<&str> = words.iter().copied().filter(|w| *w != "go").collect();
+    let said: Vec<&str> = words
+        .iter()
+        .copied()
+        .filter(|w| !matches!(*w, "go" | "to" | "the"))
+        .collect();
     match said.as_slice() {
         ["next", "page"] => Some("forward"),
         ["previous" | "prev" | "last", "page"] => Some("back"),
@@ -289,11 +354,21 @@ fn scroll(first: &str, rest: &[&str]) -> Option<Vec<Command>> {
 }
 
 /// An installed app first, then a menu item, then a website: "open youtube" is youtube.com.
+/// "open" always opens a new tab; "switch to" and "go to" look for an open one first.
 fn open(text: &str, lower: &str, known: &Known) -> Option<Vec<Command>> {
     let verb = OPEN.iter().find(|v| lower.starts_with(&format!("{v} ")))?;
     let target = text.get(verb.len()..)?.trim();
     let target = target.strip_prefix("the ").unwrap_or(target);
     let target = target.strip_suffix(" app").unwrap_or(target).trim();
+    // Only a whole name is swapped, so "pause the music" keeps its "music".
+    let target = known
+        .aliases
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(target))
+        .map_or(target, |(_, means)| means.as_str());
+    // Speech writes "youtube.com" as "youtube dot com".
+    let target = &target.replace(" dot ", ".");
+    let switching = matches!(*verb, "switch to" | "go to");
     if let Some(app) = closest_app(target, known.apps) {
         let name = app.to_string();
         return Some(vec![Command::OpenApp { name }]);
@@ -305,18 +380,32 @@ fn open(text: &str, lower: &str, known: &Known) -> Option<Vec<Command>> {
         .collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     // Exact only: menus also list history and window titles, such as "YouTube Music".
-    if let Some(item) = closest_item(&words, known.menu, 0) {
+    // A switch skips menus: choosing a History item loads it over the current tab.
+    if !switching && let Some(item) = closest_item(&words, known.menu, 0) {
         return Some(vec![Command::Menu { item }]);
     }
     let site = target.to_lowercase();
+    let address = site.contains('.') && !site.contains(' ');
     let url = match () {
-        _ if site.contains('.') && !site.contains(' ') => format!("https://{site}"),
+        _ if address => format!("https://{site}"),
         _ if !site.is_empty() && site.chars().all(char::is_alphanumeric) => {
             format!("https://www.{site}.com")
         }
+        // "youtube music" names tabs well but has no address, so it is searched.
+        _ if !site.trim().is_empty() => {
+            let query: Vec<String> = site.split_whitespace().map(encode).collect();
+            format!("https://www.google.com/search?q={}", query.join("+"))
+        }
         _ => return None,
     };
-    Some(vec![Command::OpenUrl { url }])
+    let name = match address {
+        true => site_name(&url),
+        false => site.split_whitespace().collect::<Vec<_>>().join(" "),
+    };
+    match switching {
+        true => Some(vec![Command::SwitchTab { name, url }]),
+        false => Some(vec![Command::OpenUrl { url }]),
+    }
 }
 
 /// The menu item that `item` names: its exact title, or the closest by `menu`.

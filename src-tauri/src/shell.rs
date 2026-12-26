@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant};
 
 use pebble_core::State;
 use pebble_core::trace::{AppLog, Limits};
-use pebble_platform::AppRef;
+use pebble_platform::{AppRef, Tab};
 
 use crate::control::RunFlags;
 use crate::settings::Settings;
@@ -22,7 +23,18 @@ pub struct Shell {
     pub run: RunFlags,
     /// False if the key tap failed. Pebble then refuses to act: there is no stop key.
     pub keys_ok: AtomicBool,
+    choice: Mutex<Option<Choice>>,
 }
+
+/// Open tabs shown as a numbered list, waiting for the user to pick one.
+pub struct Choice {
+    pub browser: AppRef,
+    pub tabs: Vec<Tab>,
+    until: Instant,
+}
+
+/// The list stays this long; the avatar hides it after the same time.
+const CHOICE_FOR: Duration = Duration::from_secs(30);
 
 impl Shell {
     pub fn new(home: &Path) -> Self {
@@ -43,6 +55,7 @@ impl Shell {
             bar_owner: Mutex::new(None),
             run: RunFlags::default(),
             keys_ok: AtomicBool::new(false),
+            choice: Mutex::new(None),
         }
     }
 
@@ -64,6 +77,25 @@ impl Shell {
     }
 
     /// Shows `msg` next to the avatar for a few seconds, and logs it.
+    /// Shows the tabs next to the avatar until one is picked or the time runs out.
+    pub fn offer(&self, app: &AppHandle, browser: AppRef, tabs: Vec<Tab>) {
+        let shown: Vec<String> = tabs.iter().map(Tab::shown).collect();
+        let _ = app.emit("choices", &shown);
+        let until = Instant::now() + CHOICE_FOR;
+        *self.choice.lock().unwrap() = Some(Choice {
+            browser,
+            tabs,
+            until,
+        });
+    }
+
+    /// The shown list, if it has not run out, and hides it: only the next request may pick.
+    pub fn take_choice(&self, app: &AppHandle) -> Option<Choice> {
+        let choice = self.choice.lock().unwrap().take()?;
+        let _ = app.emit("choices", Vec::<String>::new());
+        (Instant::now() < choice.until).then_some(choice)
+    }
+
     pub fn note(&self, app: &AppHandle, msg: &str) {
         self.error(msg);
         let _ = app.emit("note", msg);

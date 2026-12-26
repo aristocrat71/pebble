@@ -38,3 +38,16 @@ pub fn tab_matches(title: &str, url: &str) -> bool {
     words.extend(&parts[..parts.len() - 2]);
     words.iter().all(|w| w.len() >= 3 && title.contains(w))
 }
+
+/// The words that name a site in its tab titles: "music.youtube.com" is "music youtube".
+pub fn site_name(url: &str) -> String {
+    let host = ::url::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_lowercase))
+        .unwrap_or_default();
+    let parts: Vec<&str> = host.trim_start_matches("www.").split('.').collect();
+    match parts.len() {
+        0 | 1 => host,
+        n => parts[..n - 1].join(" "),
+    }
+}

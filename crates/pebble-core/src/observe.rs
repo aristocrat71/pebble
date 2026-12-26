@@ -50,3 +50,30 @@ pub fn type_into(elements: &[Element]) -> TypeInto {
         None => TypeInto::App,
     }
 }
+
+/// An open browser tab. The address is empty when the browser does not give it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tab {
+    pub title: String,
+    pub url: String,
+}
+
+impl Tab {
+    /// "Title - github.com/aristocrat71/pebble": the address without its scheme or www.
+    /// Long titles are cut, so the address still shows in one line.
+    pub fn shown(&self) -> String {
+        let url = self
+            .url
+            .split_once("://")
+            .map_or(self.url.as_str(), |(_, u)| u);
+        let url = url.trim_start_matches("www.").trim_end_matches('/');
+        let title = match self.title.char_indices().nth(45) {
+            Some((i, _)) => format!("{}…", &self.title[..i]),
+            None => self.title.clone(),
+        };
+        match url.is_empty() {
+            true => title,
+            false => format!("{title} - {url}"),
+        }
+    }
+}

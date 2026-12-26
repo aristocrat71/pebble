@@ -1,5 +1,7 @@
+use std::collections::BTreeMap;
+
 use pebble_core::command::{Command, Direction, MediaKey};
-use pebble_core::intent::{Known, element_named, understand};
+use pebble_core::intent::{Known, element_named, pick, understand};
 use pebble_core::observe::Element;
 
 fn apps() -> Vec<String> {
@@ -17,7 +19,6 @@ fn firefox_menu() -> Vec<String> {
         "Find Again",
         "Downloads",
         "Back",
-        "YouTube Music",
     ]
     .into_iter()
     .chain([
@@ -37,6 +38,7 @@ fn get(request: &str) -> Result<Vec<Command>, String> {
         &Known {
             apps: &apps,
             menu: &menu,
+            aliases: &BTreeMap::new(),
         },
     )
 }
@@ -66,8 +68,11 @@ fn apps_open_by_a_close_name_and_other_names_as_websites() {
         get("open YouTube"),
         Ok(vec![url("https://www.youtube.com")])
     );
-    assert_eq!(get("open youtube music"), Ok(vec![menu("YouTube Music")]));
-    assert_eq!(get("go to github.com"), Ok(vec![url("https://github.com")]));
+    assert_eq!(
+        get("open youtube music"),
+        Ok(vec![url("https://www.google.com/search?q=youtube+music")])
+    );
+    assert_eq!(get("open github.com"), Ok(vec![url("https://github.com")]));
     assert_eq!(get("open downloads"), Ok(vec![menu("Downloads")]));
 }
 
@@ -135,7 +140,8 @@ fn requests_chain_with_then_and_and() {
             "open notes then new note",
             &Known {
                 apps: &apps,
-                menu: &menu_now
+                menu: &menu_now,
+                aliases: &BTreeMap::new(),
             }
         ),
         Ok(vec![
@@ -154,8 +160,8 @@ fn requests_chain_with_then_and_and() {
 #[test]
 fn anything_else_is_not_understood() {
     assert_eq!(
-        get("go to the master project"),
-        Err("go to the master project".into())
+        get("make the master project nicer"),
+        Err("make the master project nicer".into())
     );
     assert_eq!(get("pause and frobnicate"), Err("frobnicate".into()));
     assert!(get("   ").is_err());
@@ -183,6 +189,7 @@ fn back_uses_the_menu_item_or_else_the_mac_keys() {
     let known = Known {
         apps: &apps,
         menu: &none,
+        aliases: &BTreeMap::new(),
     };
     assert_eq!(understand("back", &known), Ok(vec![keys("cmd+[")]));
     assert_eq!(understand("go forward", &known), Ok(vec![keys("cmd+]")]));
@@ -208,14 +215,12 @@ fn define_searches_google_for_the_meaning() {
 #[test]
 fn next_and_previous_page_go_forward_and_back() {
     assert_eq!(get("previous page"), Ok(vec![menu("Back")]));
-    assert_eq!(
-        get("go to the previous page"),
-        Err("go to the previous page".into())
-    );
+    assert_eq!(get("go to the previous page"), Ok(vec![menu("Back")]));
     let (apps, menu) = (apps(), vec![]);
     let known = Known {
         apps: &apps,
         menu: &menu,
+        aliases: &BTreeMap::new(),
     };
     assert_eq!(understand("next page", &known), Ok(vec![keys("cmd+]")]));
     assert_eq!(understand("last page", &known), Ok(vec![keys("cmd+[")]));
@@ -297,4 +302,150 @@ fn a_misheard_label_still_matches_but_an_exact_one_wins() {
     assert_eq!(element_named("led", &page), Some(1));
     assert_eq!(element_named("subscibe", &page), Some(2));
     assert_eq!(element_named("unsubscribe", &page), None);
+}
+
+#[test]
+fn open_opens_a_new_tab_and_switch_or_go_to_look_for_an_open_one() {
+    let open = |u: &str| Ok(vec![Command::OpenUrl { url: u.into() }]);
+    let switch = |n: &str, u: &str| {
+        Ok(vec![Command::SwitchTab {
+            name: n.into(),
+            url: u.into(),
+        }])
+    };
+    assert_eq!(get("open youtube"), open("https://www.youtube.com"));
+    assert_eq!(get("open youtube dot com"), open("https://youtube.com"));
+    assert_eq!(
+        get("switch to youtube"),
+        switch("youtube", "https://www.youtube.com")
+    );
+    assert_eq!(
+        get("go to github.com"),
+        switch("github", "https://github.com")
+    );
+    // A History item named like the tab must not win: it would load over the current tab.
+    assert_eq!(
+        get("switch to YouTube Music"),
+        switch(
+            "youtube music",
+            "https://www.google.com/search?q=youtube+music"
+        )
+    );
+    assert_eq!(
+        get("open youtube music"),
+        open("https://www.google.com/search?q=youtube+music")
+    );
+    assert_eq!(
+        get("switch to kitty"),
+        Ok(vec![Command::OpenApp {
+            name: "kitty".into()
+        }])
+    );
+}
+
+#[test]
+fn tabs_are_found_by_the_words_of_their_title_and_address() {
+    use pebble_core::intent::tabs_named;
+    use pebble_core::observe::Tab;
+    let tab = |title: &str, url: &str| Tab {
+        title: title.into(),
+        url: url.into(),
+    };
+    let tabs = [
+        tab("YouTube Music", "https://music.youtube.com/"),
+        tab(
+            "Radiohead - Let Down - YouTube",
+            "https://www.youtube.com/watch?v=x",
+        ),
+        tab(
+            "Pull Request #3 · aristocrat71/pebble",
+            "https://github.com/aristocrat71/pebble/pull/3",
+        ),
+        tab("GitHub Copilot docs", "https://docs.github.com/copilot"),
+        tab("New Tab", ""),
+    ];
+    assert_eq!(tabs_named("github", &tabs), [2, 3]);
+    assert_eq!(tabs_named("youtube", &tabs), [0, 1]);
+    assert_eq!(tabs_named("youtube music", &tabs), [0]);
+    assert_eq!(tabs_named("gihub", &tabs), [2, 3]);
+    assert_eq!(tabs_named("pebble pull", &tabs), [2]);
+    assert!(tabs_named("reddit", &tabs).is_empty());
+}
+
+#[test]
+fn a_tab_is_shown_as_its_title_and_short_address() {
+    use pebble_core::observe::Tab;
+    let tab = |title: &str, url: &str| Tab {
+        title: title.into(),
+        url: url.into(),
+    };
+    assert_eq!(
+        tab("Pebble", "https://github.com/aristocrat71/pebble/").shown(),
+        "Pebble - github.com/aristocrat71/pebble"
+    );
+    assert_eq!(
+        tab("Home", "https://www.youtube.com/").shown(),
+        "Home - youtube.com"
+    );
+    assert_eq!(tab("New Tab", "").shown(), "New Tab");
+    let long = "a".repeat(60);
+    assert_eq!(
+        tab(&long, "https://x.com").shown(),
+        format!("{}… - x.com", "a".repeat(45))
+    );
+}
+
+#[test]
+fn a_shown_list_is_picked_from_by_number_or_by_title_words() {
+    let titles: Vec<String> = [
+        "YouTube Music",
+        "Radiohead - Let Down - YouTube",
+        "(3) YouTube",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(pick("2", &titles), Some(1));
+    assert_eq!(pick("two", &titles), Some(1));
+    assert_eq!(pick("the second one", &titles), Some(1));
+    assert_eq!(pick("number 3", &titles), Some(2));
+    assert_eq!(pick("one", &titles), Some(0));
+    assert_eq!(pick("last", &titles), Some(2));
+    assert_eq!(pick("music", &titles), Some(0));
+    assert_eq!(pick("let down", &titles), Some(1));
+    assert_eq!(pick("4", &titles), None);
+    assert_eq!(pick("close tab", &titles), None);
+}
+
+#[test]
+fn a_personal_alias_replaces_a_whole_name_after_open_or_switch() {
+    let (apps, menu) = (["Music", "Firefox"].map(String::from).to_vec(), Vec::new());
+    let aliases = BTreeMap::from([("music".to_string(), "youtube music".to_string())]);
+    let known = Known {
+        apps: &apps,
+        menu: &menu,
+        aliases: &aliases,
+    };
+    let search = "https://www.google.com/search?q=youtube+music";
+    assert_eq!(
+        understand("switch to music", &known),
+        Ok(vec![Command::SwitchTab {
+            name: "youtube music".into(),
+            url: search.into()
+        }])
+    );
+    assert_eq!(
+        understand("open Music", &known),
+        Ok(vec![Command::OpenUrl { url: search.into() }])
+    );
+    assert_eq!(
+        understand("pause the music", &known),
+        Ok(vec![media(MediaKey::PlayPause)])
+    );
+    assert_eq!(
+        understand("switch to music videos", &known),
+        Ok(vec![Command::SwitchTab {
+            name: "music videos".into(),
+            url: "https://www.google.com/search?q=music+videos".into()
+        }])
+    );
 }

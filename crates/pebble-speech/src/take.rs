@@ -1,4 +1,4 @@
-//! One recording, in memory only, mixed to one channel. Copied from Odyn's audio code.
+//! One sound file or clip, in memory only, mixed to one channel. Copied from Odyn's audio code.
 
 use std::time::Duration;
 
@@ -6,7 +6,7 @@ use crate::resample;
 
 /// The sample rate that the speech model takes.
 pub const SPEECH_RATE: u32 = 16_000;
-/// A recording stops taking sound after this long, so a forgotten `\` cannot fill the memory.
+/// A clip stops taking sound after this long, so one cannot fill the memory.
 pub const LONGEST: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone)]

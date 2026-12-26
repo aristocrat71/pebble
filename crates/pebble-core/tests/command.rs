@@ -159,7 +159,11 @@ fn describe_says_each_command() {
     use pebble_core::command::describe;
     assert_eq!(
         describe(&one("open url youtube.com")),
-        "switch to an open tab of https://youtube.com/, or open it in a new tab"
+        "open https://youtube.com/ in a new tab"
+    );
+    assert_eq!(
+        describe(&one("switch url youtube.com")),
+        "switch to the open tab named \"youtube\", or open https://youtube.com/"
     );
     assert_eq!(describe(&one("press cmd+t")), "press cmd+t");
     assert_eq!(describe(&one("scroll up 3")), "scroll up 3 lines");
@@ -307,4 +311,13 @@ fn menu_and_media_parse() {
             label: "Search".into()
         }
     );
+}
+
+#[test]
+fn a_site_is_named_by_its_host_without_the_ending() {
+    use pebble_core::command::site_name;
+    assert_eq!(site_name("https://www.youtube.com/"), "youtube");
+    assert_eq!(site_name("https://music.youtube.com/"), "music youtube");
+    assert_eq!(site_name("https://github.com"), "github");
+    assert_eq!(site_name("http://localhost:3000/"), "localhost");
 }

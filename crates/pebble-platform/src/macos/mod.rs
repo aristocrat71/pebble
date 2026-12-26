@@ -1,11 +1,13 @@
 mod ax;
 mod elements;
+mod firefox;
 mod front;
 mod input;
 mod keycodes;
 mod keys;
 mod menus;
 mod permissions;
+mod tabs;
 
 pub use ax::MacInspect;
 pub use elements::MacElements;

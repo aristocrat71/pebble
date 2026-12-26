@@ -119,7 +119,10 @@ fn run(
             return Outcome::Failed(e);
         }
         // A new app or page makes the element numbers and positions of the rest stale.
-        if matches!(cmd, Command::OpenApp { .. } | Command::OpenUrl { .. }) {
+        if matches!(
+            cmd,
+            Command::OpenApp { .. } | Command::OpenUrl { .. } | Command::SwitchTab { .. }
+        ) {
             let dropped = cmds[i + 1..]
                 .iter()
                 .filter(|(_, c)| *c != Command::Done)

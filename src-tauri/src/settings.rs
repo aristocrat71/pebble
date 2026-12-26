@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -9,6 +10,8 @@ use serde::{Deserialize, Serialize};
 pub struct Settings {
     /// The Parakeet GGUF file. `scripts/fetch-speech-model.sh` puts it here.
     pub speech_model: PathBuf,
+    /// Your own names after open, switch to or go to: `{"music": "youtube music"}`.
+    pub aliases: BTreeMap<String, String>,
 }
 
 impl Settings {
@@ -33,6 +36,7 @@ impl Default for Settings {
         let models = Path::new(&home).join("Library/Application Support/Pebble/models");
         Self {
             speech_model: models.join("parakeet-tdt-0.6b-v2-Q8_0.gguf"),
+            aliases: BTreeMap::new(),
         }
     }
 }
