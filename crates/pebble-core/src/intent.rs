@@ -2,7 +2,7 @@
 //! Apps and menu items come from the Mac at the time of the request, not from a list here.
 
 use crate::command::{Command, Direction, MediaKey, closest_app, distance, parse_keys, site_name};
-use crate::observe::{Element, is_text_box};
+use crate::observe::{Element, Tab, is_text_box};
 
 /// What the Mac offers right now: installed apps and the front app's menu item titles.
 pub struct Known<'a> {
@@ -174,11 +174,12 @@ fn fit(label: &str, title: &str) -> Option<(bool, usize, usize)> {
     wrong.map(|wrong| (true, wrong, extra))
 }
 
-/// The open tabs whose title has every word of `name`, allowing a misheard letter,
-/// as indexes into `titles` in tab strip order.
-pub fn tabs_named(name: &str, titles: &[String]) -> Vec<usize> {
-    (0..titles.len())
-        .filter(|&i| fit(name, &titles[i]).is_some())
+/// The open tabs whose title and address together have every word of `name`, allowing
+/// a misheard letter, as indexes into `tabs` in tab strip order. Many pages leave the
+/// site's name out of the title, so "github" must find github.com in the address.
+pub fn tabs_named(name: &str, tabs: &[Tab]) -> Vec<usize> {
+    (0..tabs.len())
+        .filter(|&i| fit(name, &format!("{} {}", tabs[i].title, tabs[i].url)).is_some())
         .collect()
 }
 

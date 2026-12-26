@@ -338,22 +338,50 @@ fn open_opens_a_new_tab_and_switch_or_go_to_look_for_an_open_one() {
 }
 
 #[test]
-fn tabs_are_found_by_the_words_of_their_title() {
+fn tabs_are_found_by_the_words_of_their_title_and_address() {
     use pebble_core::intent::tabs_named;
-    let titles: Vec<String> = [
-        "YouTube Music",
-        "Radiohead - Let Down - YouTube",
-        "aristocrat71/pebble · GitHub",
-        "GitHub Copilot docs",
-    ]
-    .map(String::from)
-    .to_vec();
-    assert_eq!(tabs_named("github", &titles), [2, 3]);
-    assert_eq!(tabs_named("youtube", &titles), [0, 1]);
-    assert_eq!(tabs_named("youtube music", &titles), [0]);
-    assert_eq!(tabs_named("gihub", &titles), [2, 3]);
-    assert_eq!(tabs_named("pebble", &titles), [2]);
-    assert!(tabs_named("reddit", &titles).is_empty());
+    use pebble_core::observe::Tab;
+    let tab = |title: &str, url: &str| Tab {
+        title: title.into(),
+        url: url.into(),
+    };
+    let tabs = [
+        tab("YouTube Music", "https://music.youtube.com/"),
+        tab(
+            "Radiohead - Let Down - YouTube",
+            "https://www.youtube.com/watch?v=x",
+        ),
+        tab(
+            "Pull Request #3 · aristocrat71/pebble",
+            "https://github.com/aristocrat71/pebble/pull/3",
+        ),
+        tab("GitHub Copilot docs", "https://docs.github.com/copilot"),
+        tab("New Tab", ""),
+    ];
+    assert_eq!(tabs_named("github", &tabs), [2, 3]);
+    assert_eq!(tabs_named("youtube", &tabs), [0, 1]);
+    assert_eq!(tabs_named("youtube music", &tabs), [0]);
+    assert_eq!(tabs_named("gihub", &tabs), [2, 3]);
+    assert_eq!(tabs_named("pebble pull", &tabs), [2]);
+    assert!(tabs_named("reddit", &tabs).is_empty());
+}
+
+#[test]
+fn a_tab_is_shown_as_its_title_and_short_address() {
+    use pebble_core::observe::Tab;
+    let tab = |title: &str, url: &str| Tab {
+        title: title.into(),
+        url: url.into(),
+    };
+    assert_eq!(
+        tab("Pebble", "https://github.com/aristocrat71/pebble/").shown(),
+        "Pebble - github.com/aristocrat71/pebble"
+    );
+    assert_eq!(
+        tab("Home", "https://www.youtube.com/").shown(),
+        "Home - youtube.com"
+    );
+    assert_eq!(tab("New Tab", "").shown(), "New Tab");
 }
 
 #[test]
