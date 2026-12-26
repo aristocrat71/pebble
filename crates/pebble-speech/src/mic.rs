@@ -13,20 +13,12 @@ pub struct Listener {
     name: String,
 }
 
-/// The Mac's own microphone. CoreAudio gives it this fixed id on every Mac that has one.
-const BUILT_IN: &str = "BuiltInMicrophoneDevice";
-
 impl Listener {
-    /// Opens the Mac's own microphone, or the default input if it has none, and sends its
-    /// sound, mixed to one channel, to `out`. The sender must not block: it runs on the audio thread.
+    /// Opens the default input device and sends its sound, mixed to one channel, to `out`.
+    /// The sender must not block: it runs on the system's audio thread.
     pub fn start(out: Sender<Vec<f32>>) -> Result<Listener, String> {
-        let host = cpal::default_host();
-        // A Bluetooth headset mic sends call-quality sound and turns its music to call quality too.
-        let built_in = host.input_devices().ok().and_then(|mut all| {
-            all.find(|d| d.id().is_ok_and(|id| id.to_string().ends_with(BUILT_IN)))
-        });
-        let device = built_in
-            .or_else(|| host.default_input_device())
+        let device = cpal::default_host()
+            .default_input_device()
             .ok_or("no microphone found")?;
         let name = device
             .description()
