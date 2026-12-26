@@ -380,8 +380,8 @@ fn open(text: &str, lower: &str, known: &Known) -> Option<Vec<Command>> {
         _ if !site.is_empty() && site.chars().all(char::is_alphanumeric) => {
             format!("https://www.{site}.com")
         }
-        // "youtube music" names tabs well but no address: if no tab has it, search.
-        _ if switching && !site.trim().is_empty() => {
+        // "youtube music" names tabs well but has no address, so it is searched.
+        _ if !site.trim().is_empty() => {
             let query: Vec<String> = site.split_whitespace().map(encode).collect();
             format!("https://www.google.com/search?q={}", query.join("+"))
         }
