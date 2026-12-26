@@ -62,6 +62,7 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
     apps.retain(|a| !a.eq_ignore_ascii_case("pebble"));
     let menu = front.as_ref().map(|a| MacElements.menu_items(a.pid));
     let known = Known {
+        aliases: &shell.settings.aliases,
         apps: &apps,
         menu: &menu.unwrap_or_default(),
     };

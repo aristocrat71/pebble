@@ -1,13 +1,17 @@
 //! Turns a request into commands by its words alone, with no model and no screenshot.
 //! Apps and menu items come from the Mac at the time of the request, not from a list here.
 
+use std::collections::BTreeMap;
+
 use crate::command::{Command, Direction, MediaKey, closest_app, distance, parse_keys, site_name};
 use crate::observe::{Element, Tab, is_text_box};
 
-/// What the Mac offers right now: installed apps and the front app's menu item titles.
+/// What the Mac offers right now: installed apps and the front app's menu item titles,
+/// and the user's own names, such as "music" for "youtube music".
 pub struct Known<'a> {
     pub apps: &'a [String],
     pub menu: &'a [String],
+    pub aliases: &'a BTreeMap<String, String>,
 }
 
 const LEAD: [&str; 7] = ["please", "pebble", "hey", "can", "could", "you", "just"];
@@ -356,6 +360,12 @@ fn open(text: &str, lower: &str, known: &Known) -> Option<Vec<Command>> {
     let target = text.get(verb.len()..)?.trim();
     let target = target.strip_prefix("the ").unwrap_or(target);
     let target = target.strip_suffix(" app").unwrap_or(target).trim();
+    // Only a whole name is swapped, so "pause the music" keeps its "music".
+    let target = known
+        .aliases
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(target))
+        .map_or(target, |(_, means)| means.as_str());
     // Speech writes "youtube.com" as "youtube dot com".
     let target = &target.replace(" dot ", ".");
     let switching = matches!(*verb, "switch to" | "go to");

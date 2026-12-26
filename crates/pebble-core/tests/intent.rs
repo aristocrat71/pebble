@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use pebble_core::command::{Command, Direction, MediaKey};
 use pebble_core::intent::{Known, element_named, pick, understand};
 use pebble_core::observe::Element;
@@ -36,6 +38,7 @@ fn get(request: &str) -> Result<Vec<Command>, String> {
         &Known {
             apps: &apps,
             menu: &menu,
+            aliases: &BTreeMap::new(),
         },
     )
 }
@@ -137,7 +140,8 @@ fn requests_chain_with_then_and_and() {
             "open notes then new note",
             &Known {
                 apps: &apps,
-                menu: &menu_now
+                menu: &menu_now,
+                aliases: &BTreeMap::new(),
             }
         ),
         Ok(vec![
@@ -185,6 +189,7 @@ fn back_uses_the_menu_item_or_else_the_mac_keys() {
     let known = Known {
         apps: &apps,
         menu: &none,
+        aliases: &BTreeMap::new(),
     };
     assert_eq!(understand("back", &known), Ok(vec![keys("cmd+[")]));
     assert_eq!(understand("go forward", &known), Ok(vec![keys("cmd+]")]));
@@ -215,6 +220,7 @@ fn next_and_previous_page_go_forward_and_back() {
     let known = Known {
         apps: &apps,
         menu: &menu,
+        aliases: &BTreeMap::new(),
     };
     assert_eq!(understand("next page", &known), Ok(vec![keys("cmd+]")]));
     assert_eq!(understand("last page", &known), Ok(vec![keys("cmd+[")]));
@@ -408,4 +414,38 @@ fn a_shown_list_is_picked_from_by_number_or_by_title_words() {
     assert_eq!(pick("let down", &titles), Some(1));
     assert_eq!(pick("4", &titles), None);
     assert_eq!(pick("close tab", &titles), None);
+}
+
+#[test]
+fn a_personal_alias_replaces_a_whole_name_after_open_or_switch() {
+    let (apps, menu) = (["Music", "Firefox"].map(String::from).to_vec(), Vec::new());
+    let aliases = BTreeMap::from([("music".to_string(), "youtube music".to_string())]);
+    let known = Known {
+        apps: &apps,
+        menu: &menu,
+        aliases: &aliases,
+    };
+    let search = "https://www.google.com/search?q=youtube+music";
+    assert_eq!(
+        understand("switch to music", &known),
+        Ok(vec![Command::SwitchTab {
+            name: "youtube music".into(),
+            url: search.into()
+        }])
+    );
+    assert_eq!(
+        understand("open Music", &known),
+        Ok(vec![Command::OpenUrl { url: search.into() }])
+    );
+    assert_eq!(
+        understand("pause the music", &known),
+        Ok(vec![media(MediaKey::PlayPause)])
+    );
+    assert_eq!(
+        understand("switch to music videos", &known),
+        Ok(vec![Command::SwitchTab {
+            name: "music videos".into(),
+            url: "https://www.google.com/search?q=music+videos".into()
+        }])
+    );
 }
