@@ -199,6 +199,79 @@
   <p class="note">Several matches show as a list next to the P for 30 seconds. Addresses come from Firefox only, up to 15 seconds late.</p>
 </section>
 
+<section id="click">
+  <h2>Click and type</h2>
+  <table>
+    <tr><th>Say</th><th>Pebble does</th></tr>
+    <tr><td><code>click search</code>, <code>click sign in</code></td><td>Clicks the button, link or box with that label in the front window. One wrong letter per word is fine.</td></tr>
+    <tr><td><code>click search and type lofi</code></td><td>Clicks, then types.</td></tr>
+    <tr><td><code>type hello world</code>, <code>write out hi</code></td><td>Types into the focused box, or the first box. Never into a password field.</td></tr>
+    <tr><td><code>press enter</code>, <code>hit command t</code></td><td>Presses the keys.</td></tr>
+  </table>
+  <p class="note">Modifiers: command, shift, option, control, fn. Keys: letters, digits, enter, tab, space, esc, delete, arrows, home, end, page up and down, f1 to f20.</p>
+</section>
+
+<section id="move">
+  <h2>Scroll and navigate</h2>
+  <table>
+    <tr><th>Say</th><th>Pebble does</th></tr>
+    <tr><td><code>scroll down</code>, <code>scroll up</code></td><td>Level 3.</td></tr>
+    <tr><td><code>scroll 1</code> … <code>scroll 10</code>, <code>scroll up five</code></td><td>Level 1 is light, 10 is the most. No direction means down.</td></tr>
+    <tr><td><code>scroll left</code>, <code>scroll right 2</code></td><td>Sideways.</td></tr>
+    <tr><td><code>go back</code>, <code>previous page</code></td><td>Back.</td></tr>
+    <tr><td><code>go forward</code>, <code>next page</code></td><td>Forward.</td></tr>
+  </table>
+  <p class="note">A scroll goes to what is under the mouse pointer.</p>
+</section>
+
+<section id="media">
+  <h2>Media</h2>
+  <p class="sub">Works in any app, even when it is not in front.</p>
+  <table>
+    <tr><th>Say</th><th>Pebble does</th></tr>
+    <tr><td><code>pause</code>, <code>play</code>, <code>stop</code></td><td>Play or pause.</td></tr>
+    <tr><td><code>next</code>, <code>skip</code>, <code>previous</code></td><td>Next or previous track.</td></tr>
+    <tr><td><code>mute</code>, <code>unmute</code></td><td>Mute or unmute.</td></tr>
+    <tr><td><code>louder</code>, <code>quieter</code>, <code>volume up</code></td><td>Volume up or down.</td></tr>
+  </table>
+  <p class="note">Words like the, music, song or video can follow: <code>pause the music</code>.</p>
+</section>
+
+<section id="menus">
+  <h2>Menus</h2>
+  <p class="sub">Say any menu item of the front app.</p>
+  <table>
+    <tr><th>Say</th><th>Pebble chooses</th></tr>
+    <tr><td><code>new tab</code>, <code>close tab</code></td><td>New Tab, Close Tab</td></tr>
+    <tr><td><code>bookmark this page</code></td><td>Bookmark Current Tab…</td></tr>
+    <tr><td><code>full screen</code>, <code>find</code></td><td>Enter Full Screen, Find in Page…</td></tr>
+    <tr><td><code>copy</code>, <code>paste</code>, <code>undo</code></td><td>The Edit menu items</td></tr>
+    <tr><td><code>new note</code>, <code>new folder</code></td><td>In Notes, in Finder</td></tr>
+  </table>
+  <p class="note">The item must have every word you said, and at most two more. The History menu is skipped.</p>
+</section>
+
+<section id="chains">
+  <h2>Chains</h2>
+  <p class="sub">Join commands with <code>then</code>, <code>and then</code> or <code>and</code>. They run in order.</p>
+  <table>
+    <tr><th>Say</th><th>Pebble does</th></tr>
+    <tr><td><code>open firefox then new tab</code></td><td>Opens Firefox, then a new tab.</td></tr>
+    <tr><td><code>switch to youtube then close tab</code></td><td>Closes the YouTube tab.</td></tr>
+    <tr><td><code>type salt and pepper</code></td><td>Types "salt and pepper": "and" splits only two real commands.</td></tr>
+  </table>
+</section>
+
+<section id="safety">
+  <h2>Safety</h2>
+  <ul>
+    <li>Esc twice stops everything, listening included.</li>
+    <li>Pebble asks first before Delete, Send, Move to Trash, Enter in a terminal or chat, and payment pages.</li>
+    <li>Pebble never empties the Trash, types into a password field or changes Privacy settings.</li>
+    <li>Permissions: Accessibility, Input Monitoring and Microphone. No Screen Recording.</li>
+  </ul>
+</section>
+
 </main>
 
 <script>
