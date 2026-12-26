@@ -1,9 +1,9 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use pebble_core::command::{Command, Direction, closest_app, tabs_for, to_screen};
+use pebble_core::command::{Command, Direction, closest_app, to_screen};
 use pebble_core::gate::Context;
-use pebble_core::intent::{element_named, menu_title};
+use pebble_core::intent::{element_named, menu_title, tabs_named};
 use pebble_core::observe::{TypeInto, is_text_box, type_into};
 use pebble_core::runner::Hands;
 use pebble_platform::macos::{MacElements, MacFrontApp, MacInput, MacInspect};
@@ -21,6 +21,8 @@ pub struct LiveHands {
     named: Option<(i32, Element)>,
     /// Several open tabs matched a switch: the run stops here and the user picks one.
     pub choices: Option<(AppRef, Vec<String>)>,
+    /// Tabs read and tabs matched by the last switch, for the app log.
+    pub tabs_seen: Option<(usize, usize)>,
 }
 
 impl LiveHands {
@@ -31,6 +33,7 @@ impl LiveHands {
             clicked: false,
             named: None,
             choices: None,
+            tabs_seen: None,
         }
     }
 
@@ -61,17 +64,18 @@ impl LiveHands {
         to_screen(x, y, w, h).ok_or_else(|| format!("({x}, {y}) is outside the screenshot"))
     }
 
-    /// Switches to the one open tab of the site, in the browser that would open `url`.
+    /// Switches to the one open tab named `name`, in the browser that would open `url`.
     /// False if there is none, so the caller opens a new tab. Several are kept for a pick.
-    fn switch_to_tab(&mut self, url: &str) -> Result<bool, String> {
+    fn switch_to_tab(&mut self, name: &str, url: &str) -> Result<bool, String> {
         let Some(browser) = MacFrontApp.browser_for(url) else {
             return Ok(false);
         };
         let titles = MacElements.tabs(browser.pid);
-        let found: Vec<String> = tabs_for(url, &titles)
+        let found: Vec<String> = tabs_named(name, &titles)
             .into_iter()
             .map(|i| titles[i].clone())
             .collect();
+        self.tabs_seen = Some((titles.len(), found.len()));
         match found.as_slice() {
             [] => Ok(false),
             [title] => {
@@ -234,8 +238,8 @@ impl Hands for LiveHands {
                 self.follow_new_front();
                 Ok(())
             }
-            Command::SwitchUrl { url } => {
-                if !self.switch_to_tab(url)? {
+            Command::SwitchTab { name, url } => {
+                if !self.switch_to_tab(name, url)? {
                     MacInput.open_url(url)?;
                 }
                 if self.choices.is_none() {

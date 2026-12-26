@@ -57,7 +57,9 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
     }
     let started = std::time::Instant::now();
     let front = MacFrontApp.front();
-    let apps = MacInput.installed_apps();
+    // Pebble is already running: opening "Pebble" would start a second copy.
+    let mut apps = MacInput.installed_apps();
+    apps.retain(|a| !a.eq_ignore_ascii_case("pebble"));
     let menu = front.as_ref().map(|a| MacElements.menu_items(a.pid));
     let known = Known {
         apps: &apps,
@@ -119,6 +121,9 @@ fn matched(
             }
         }
         shell.run.end();
+        if let Some((read, matched)) = hands.tabs_seen {
+            shell.info(&format!("{read} open tabs read, {matched} matched"));
+        }
         if let Some((browser, titles)) = hands.choices.take() {
             run.log(Event::TabChoices {
                 titles: titles.clone(),
