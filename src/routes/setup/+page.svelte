@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
+  import "$lib/fira.css";
 
   type Row = { permission: string; granted: boolean };
   const info: Record<string, { name: string; why: string }> = {
@@ -11,9 +12,16 @@
   let rows: Row[] = $state([]);
   const left = $derived(rows.filter((r) => !r.granted).length);
 
+  // Closes only once the last missing one is allowed, so the tray can still open it.
+  let missing = false;
   async function refresh() {
     rows = await invoke<Row[]>("permissions");
-    if (rows.length && rows.every((r) => r.granted)) invoke("close_setup");
+    const done = rows.length > 0 && rows.every((r) => r.granted);
+    if (!done) missing = true;
+    if (done && missing) {
+      missing = false;
+      invoke("close_setup");
+    }
   }
 
   onMount(() => {
@@ -24,47 +32,54 @@
 </script>
 
 <main>
-  <h1>{left} of {rows.length} permissions left</h1>
+  <h1>{left ? `${left} of ${rows.length} permissions left` : "All permissions allowed"}</h1>
   <div class="list">
     {#each rows as row (row.permission)}
       <div class="row">
         <div class="text">
-          <span>{info[row.permission].name}</span>
+          <span class="name">{info[row.permission].name}</span>
           <span class="why">{info[row.permission].why}</span>
         </div>
         {#if row.granted}
-          <span class="ok">✓ Allowed</span>
+          <span class="ok">Allowed</span>
         {:else}
           <button onclick={() => invoke("grant_permission", { permission: row.permission })}>Open Settings</button>
         {/if}
       </div>
     {/each}
   </div>
-  <p class="why">
-    Not seeing Pebble in the list? Add it with the + button at the end of the list.<br />
-    macOS may ask you to reopen Pebble after Input Monitoring.
-  </p>
+  <p class="hint">Not seeing Pebble in the list? Add it with the + button at the end of the list.</p>
 </main>
 
 <style>
+  :global(body) {
+    margin: 0;
+    background: #f2ede2;
+  }
   main {
-    padding: 16px;
-    font: 13px monospace;
+    padding: 20px 22px;
+    font: 400 13px/18px "Fira Sans", system-ui, sans-serif;
+    color: #0e0b1f;
   }
   h1 {
-    font-size: 15px;
+    margin: 0 0 14px;
+    font-size: 17px;
+    font-weight: 700;
   }
   .list {
-    border: 2px solid #000;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
   .row {
     display: flex;
     gap: 12px;
     align-items: center;
-    padding: 10px;
-  }
-  .row + .row {
-    border-top: 2px solid #000;
+    padding: 12px 14px 12px 18px;
+    background: #fff;
+    border: 1.5px solid rgba(14, 11, 31, 0.16);
+    border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(14, 11, 31, 0.1);
   }
   .text {
     flex: 1;
@@ -72,16 +87,46 @@
     flex-direction: column;
     gap: 2px;
   }
+  .name {
+    font-weight: 500;
+  }
   .why {
-    font-size: 11px;
-    color: #555;
+    font-size: 12px;
+    color: rgba(14, 11, 31, 0.6);
+  }
+  .ok,
+  button {
+    flex: none;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font: 500 12px/16px "Fira Sans", system-ui, sans-serif;
   }
   .ok {
-    font-size: 12px;
+    background: #e3f7ee;
+    color: #146b47;
   }
   button {
-    border: 2px solid #000;
-    background: #fff;
-    font: 12px monospace;
+    border: none;
+    background: #0e0b1f;
+    color: #fff;
+    cursor: pointer;
+    transition: transform 160ms cubic-bezier(0.34, 1.6, 0.64, 1);
+  }
+  button:hover {
+    transform: scale(1.05);
+  }
+  button:active {
+    transform: scale(0.95);
+  }
+  .hint {
+    margin: 16px 0 0;
+    text-align: center;
+    font-size: 12px;
+    color: rgba(14, 11, 31, 0.6);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    button {
+      transition: none;
+    }
   }
 </style>

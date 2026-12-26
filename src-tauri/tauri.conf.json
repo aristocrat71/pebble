@@ -28,8 +28,8 @@
       {
         "label": "bar",
         "url": "/bar",
-        "width": 480,
-        "height": 56,
+        "width": 560,
+        "height": 72,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,

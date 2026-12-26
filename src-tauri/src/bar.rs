@@ -23,6 +23,7 @@ fn close(app: &AppHandle) {
     if let Ok(bar) = app.get_webview_panel("bar") {
         bar.hide();
     }
+    let _ = app.emit_to("bar", "bar-closed", ());
     restore_focus(&app.state::<Shell>());
 }
 

@@ -8,7 +8,7 @@ use pebble_core::trace::{AppLog, Limits};
 use pebble_platform::{AppRef, Tab};
 
 use crate::control::RunFlags;
-use crate::settings::Settings;
+use crate::settings::{self, Gradient, Settings};
 use tauri::{AppHandle, Emitter};
 
 /// App-wide values that commands and key handlers share.
@@ -18,6 +18,9 @@ pub struct Shell {
     pub runs: PathBuf,
     pub limits: Limits,
     pub settings: Settings,
+    settings_path: PathBuf,
+    /// Starts as the setting; the tray menu changes it while Pebble runs.
+    gradient: Mutex<Gradient>,
     /// The app that was in front when the text bar opened.
     pub bar_owner: Mutex<Option<AppRef>>,
     pub run: RunFlags,
@@ -51,11 +54,26 @@ impl Shell {
             log,
             runs: logs.join("runs"),
             limits,
+            gradient: Mutex::new(settings.avatar_gradient),
             settings,
+            settings_path,
             bar_owner: Mutex::new(None),
             run: RunFlags::default(),
             keys_ok: AtomicBool::new(false),
             choice: Mutex::new(None),
+        }
+    }
+
+    pub fn gradient(&self) -> Gradient {
+        *self.gradient.lock().unwrap()
+    }
+
+    pub fn set_gradient(&self, app: &AppHandle, gradient: Gradient) {
+        *self.gradient.lock().unwrap() = gradient;
+        let _ = app.emit("gradient", gradient.name());
+        let value = serde_json::Value::from(gradient.name());
+        if let Err(e) = settings::save_field(&self.settings_path, "avatar_gradient", value) {
+            self.error(&format!("could not save the avatar colour: {e}"));
         }
     }
 
