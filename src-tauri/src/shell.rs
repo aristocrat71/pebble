@@ -71,9 +71,12 @@ impl Shell {
     pub fn set_gradient(&self, app: &AppHandle, gradient: Gradient) {
         *self.gradient.lock().unwrap() = gradient;
         let _ = app.emit("gradient", gradient.name());
-        let value = serde_json::Value::from(gradient.name());
-        if let Err(e) = settings::save_field(&self.settings_path, "avatar_gradient", value) {
-            self.error(&format!("could not save the avatar colour: {e}"));
+        self.save_setting("avatar_gradient", gradient.name().into());
+    }
+
+    pub fn save_setting(&self, key: &str, value: serde_json::Value) {
+        if let Err(e) = settings::save_field(&self.settings_path, key, value) {
+            self.error(&format!("could not save {key}: {e}"));
         }
     }
 

@@ -76,23 +76,43 @@ fn toggle_trail(app: &AppHandle, item: &CheckMenuItem<tauri::Wry>) {
     }
 }
 
+type Check = CheckMenuItem<tauri::Wry>;
+
+/// A submenu of items where only one is ticked: `(id, label, ticked)` each.
+fn choices(
+    app: &App,
+    title: &str,
+    items: impl Iterator<Item = (String, String, bool)>,
+) -> tauri::Result<(Submenu<tauri::Wry>, Vec<Check>)> {
+    let checks = items
+        .map(|(id, label, on)| CheckMenuItem::with_id(app, id, label, true, on, None::<&str>))
+        .collect::<tauri::Result<Vec<_>>>()?;
+    let items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = checks
+        .iter()
+        .map(|c| c as &dyn tauri::menu::IsMenuItem<tauri::Wry>)
+        .collect();
+    Ok((Submenu::with_items(app, title, true, &items)?, checks))
+}
+
+fn tick(checks: &[Check], id: &str) {
+    for c in checks {
+        let _ = c.set_checked(c.id().as_ref() == id);
+    }
+}
+
 fn make_tray(app: &App) -> tauri::Result<()> {
     let bar = MenuItem::with_id(app, "bar", "Open text bar", true, None::<&str>)?;
     let perms = MenuItem::with_id(app, "setup", "Permissions…", true, None::<&str>)?;
     let trail = CheckMenuItem::with_id(app, "trail", "Debug trail", true, false, None::<&str>)?;
     let now = app.state::<Shell>().gradient();
-    let colours = Gradient::ALL
-        .iter()
-        .map(|g| {
+    let (colour, colours) = choices(
+        app,
+        "Avatar colour",
+        Gradient::ALL.iter().map(|g| {
             let label = format!("{}{}", g.name()[..1].to_uppercase(), &g.name()[1..]);
-            CheckMenuItem::with_id(app, g.name(), label, true, *g == now, None::<&str>)
-        })
-        .collect::<tauri::Result<Vec<_>>>()?;
-    let items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = colours
-        .iter()
-        .map(|c| c as &dyn tauri::menu::IsMenuItem<tauri::Wry>)
-        .collect();
-    let colour = Submenu::with_items(app, "Avatar colour", true, &items)?;
+            (g.name().to_string(), label, *g == now)
+        }),
+    )?;
     let quit = MenuItem::with_id(app, "quit", "Quit Pebble", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&bar, &perms, &trail, &colour, &quit])?;
     TrayIconBuilder::new()
@@ -106,9 +126,7 @@ fn make_tray(app: &App) -> tauri::Result<()> {
             id => {
                 if let Some(g) = Gradient::ALL.into_iter().find(|g| g.name() == id) {
                     app.state::<Shell>().set_gradient(app, g);
-                    colours.iter().for_each(|c| {
-                        let _ = c.set_checked(c.id().as_ref() == id);
-                    });
+                    tick(&colours, id);
                 }
             }
         })
