@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -15,7 +16,7 @@ use crate::shell::Shell;
 /// A microphone that gives only zeros this long was refused by macOS.
 const SILENT_CHECK_MS: u64 = 3000;
 
-/// The open microphone while listening is on, and the speech model, kept loaded.
+/// The open microphone and the speech model. Both are in memory only while listening is on.
 pub struct Voice {
     listening: AtomicBool,
     /// Counts each start and stop. A request heard in an earlier session never runs.
@@ -25,7 +26,7 @@ pub struct Voice {
 }
 
 impl Voice {
-    pub fn new(model: &std::path::Path) -> Self {
+    pub fn new(model: &Path) -> Self {
         Self {
             listening: AtomicBool::new(false),
             session: AtomicU64::new(0),
@@ -46,15 +47,23 @@ pub fn unload(app: &AppHandle) {
 }
 
 /// Loads the speech model in the background, so the first request does not wait for it.
-pub fn warm(app: &AppHandle) {
+fn warm(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
+        let voice = app.state::<Voice>();
+        let mut engine = voice.engine.lock().unwrap();
+        // Listening may have stopped before this thread got the model.
+        if !voice.listening.load(Ordering::SeqCst) || engine.is_loaded() {
+            return;
+        }
         let start = Instant::now();
-        let result = app.state::<Voice>().engine.lock().unwrap().load();
+        let result = engine.load();
+        let model = engine.path().display().to_string();
+        drop(engine);
         let shell = app.state::<Shell>();
         match result {
             Ok(()) => shell.info(&format!(
-                "speech model loaded in {} ms",
+                "speech model {model} loaded in {} ms",
                 start.elapsed().as_millis()
             )),
             Err(e) => shell.error(&format!("{e}. Run scripts/fetch-speech-model.sh")),
@@ -72,6 +81,7 @@ pub fn start(app: &AppHandle) {
     voice.listening.store(true, Ordering::SeqCst);
     let shell = app.state::<Shell>();
     shell.set_state(app, shell.state().on_listen_toggle(true));
+    warm(app);
     let session = voice.session.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
     std::thread::spawn(move || {
@@ -103,6 +113,16 @@ pub fn stop(app: &AppHandle) {
     voice.mic.lock().unwrap().take();
     let shell = app.state::<Shell>();
     shell.set_state(app, shell.state().on_listen_toggle(false));
+    // A request still being heard holds the model, so it is freed off the key thread.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let voice = app.state::<Voice>();
+        let mut engine = voice.engine.lock().unwrap();
+        if !voice.listening.load(Ordering::SeqCst) && engine.is_loaded() {
+            engine.unload();
+            app.state::<Shell>().info("speech model freed");
+        }
+    });
 }
 
 /// Runs until the microphone closes: cuts its sound into requests and runs each in turn.
