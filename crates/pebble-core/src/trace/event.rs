@@ -59,6 +59,10 @@ pub enum Event {
         commands: Vec<String>,
         ms: u64,
     },
+    /// Several open tabs matched, so Pebble showed them and waits for a pick.
+    TabChoices {
+        titles: Vec<String>,
+    },
     /// No known phrase matched this part of the request.
     NotUnderstood {
         part: String,

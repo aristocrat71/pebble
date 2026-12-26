@@ -1,7 +1,7 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use pebble_core::command::{Command, Direction, closest_app, tab_matches, to_screen};
+use pebble_core::command::{Command, Direction, closest_app, tabs_for, to_screen};
 use pebble_core::gate::Context;
 use pebble_core::intent::{element_named, menu_title};
 use pebble_core::observe::{TypeInto, is_text_box, type_into};
@@ -19,6 +19,8 @@ pub struct LiveHands {
     clicked: bool,
     /// The element a click by label found when the gate looked, so it is read once.
     named: Option<(i32, Element)>,
+    /// Several open tabs matched a switch: the run stops here and the user picks one.
+    pub choices: Option<(AppRef, Vec<String>)>,
 }
 
 impl LiveHands {
@@ -28,6 +30,7 @@ impl LiveHands {
             elements: Vec::new(),
             clicked: false,
             named: None,
+            choices: None,
         }
     }
 
@@ -58,18 +61,29 @@ impl LiveHands {
         to_screen(x, y, w, h).ok_or_else(|| format!("({x}, {y}) is outside the screenshot"))
     }
 
-    /// Switches to an open tab of the site, in the browser that would open `url`.
-    /// False if there is none, so the caller opens a new tab instead.
-    fn switch_to_tab(url: &str) -> bool {
+    /// Switches to the one open tab of the site, in the browser that would open `url`.
+    /// False if there is none, so the caller opens a new tab. Several are kept for a pick.
+    fn switch_to_tab(&mut self, url: &str) -> Result<bool, String> {
         let Some(browser) = MacFrontApp.browser_for(url) else {
-            return false;
+            return Ok(false);
         };
-        let tab = MacElements.list(browser.pid).into_iter().find(|e| {
-            matches!(e.role.as_str(), "AXRadioButton" | "AXTab") && tab_matches(&e.label, url)
-        });
-        let Some(tab) = tab else { return false };
-        MacFrontApp.activate(&browser);
-        MacElements.press(browser.pid, &tab).is_ok()
+        let titles = MacElements.tabs(browser.pid);
+        let found: Vec<String> = tabs_for(url, &titles)
+            .into_iter()
+            .map(|i| titles[i].clone())
+            .collect();
+        match found.as_slice() {
+            [] => Ok(false),
+            [title] => {
+                MacFrontApp.activate(&browser);
+                MacElements.select_tab(browser.pid, title)?;
+                Ok(true)
+            }
+            _ => {
+                self.choices = Some((browser, found));
+                Ok(true)
+            }
+        }
     }
 
     /// Focuses the first text box if none has focus. A request without the model
@@ -216,10 +230,17 @@ impl Hands for LiveHands {
                 Ok(())
             }
             Command::OpenUrl { url } => {
-                if !Self::switch_to_tab(url) {
+                MacInput.open_url(url)?;
+                self.follow_new_front();
+                Ok(())
+            }
+            Command::SwitchUrl { url } => {
+                if !self.switch_to_tab(url)? {
                     MacInput.open_url(url)?;
                 }
-                self.follow_new_front();
+                if self.choices.is_none() {
+                    self.follow_new_front();
+                }
                 Ok(())
             }
             Command::PressElement { n } => {

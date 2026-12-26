@@ -82,6 +82,7 @@ fn line(event: &Event) -> Option<Line> {
             ("matched", format!("{} ({ms} ms)", commands.join(", then ")))
         }
         Event::NotUnderstood { part } => ("error", format!("not understood: {part}")),
+        Event::TabChoices { titles } => ("asks", format!("which tab: {}", titles.join(" | "))),
         Event::RunFinished { outcome } => ("end", outcome.clone()),
         _ => return None,
     };
