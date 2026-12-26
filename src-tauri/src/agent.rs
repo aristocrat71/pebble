@@ -1,7 +1,7 @@
 use chrono::Utc;
 use pebble_core::State;
 use pebble_core::command::{Command, Parsed, describe};
-use pebble_core::intent::{Known, understand};
+use pebble_core::intent::{Known, pick, understand};
 use pebble_core::runner::{Outcome, run_batch};
 use pebble_core::trace::{Event, InputKind, Run, prune};
 use pebble_platform::macos::{MacElements, MacFrontApp, MacInput};
@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::control::AppControl;
 use crate::live::LiveHands;
-use crate::shell::Shell;
+use crate::shell::{Choice, Shell};
 
 /// A request, typed or spoken. A spoken one also carries the length of its audio.
 pub struct Input {
@@ -49,6 +49,11 @@ fn traced(app: &AppHandle, input: Input) -> std::io::Result<()> {
         run.log(Event::Transcript {
             text: input.text.clone(),
         })?;
+    }
+    if let Some(choice) = shell.take_choice(app)
+        && let Some(n) = pick(&input.text, &choice.titles)
+    {
+        return picked(run, &choice, n);
     }
     let started = std::time::Instant::now();
     let front = MacFrontApp.front();
@@ -109,11 +114,19 @@ fn matched(
             outcome = run_batch(one, &mut hands, &control, &mut |e| {
                 let _ = run.log(e);
             });
-            if outcome != Outcome::Continue {
+            if outcome != Outcome::Continue || hands.choices.is_some() {
                 break;
             }
         }
         shell.run.end();
+        if let Some((browser, titles)) = hands.choices.take() {
+            run.log(Event::TabChoices {
+                titles: titles.clone(),
+            })?;
+            shell.offer(app, browser, titles);
+            run.finish("asked which tab")?;
+            return Ok(());
+        }
         match outcome {
             Outcome::Continue => "done".into(),
             Outcome::Failed(e) => {
@@ -125,6 +138,25 @@ fn matched(
     };
     shell.info(&format!("run ended: {end}"));
     run.finish(&end)?;
+    Ok(())
+}
+
+/// The user picked a tab from the shown list: switch to it.
+fn picked(mut run: Run, choice: &Choice, n: usize) -> std::io::Result<()> {
+    let title = &choice.titles[n];
+    let command = format!("switch to the tab {title:?}");
+    run.log(Event::Matched {
+        commands: vec![command.clone()],
+        ms: 0,
+    })?;
+    MacFrontApp.activate(&choice.browser);
+    let result = MacElements.select_tab(choice.browser.pid, title);
+    run.log(Event::ExecutionResult {
+        command,
+        ok: result.is_ok(),
+        error: result.as_ref().err().cloned(),
+    })?;
+    run.finish(if result.is_ok() { "done" } else { "failed" })?;
     Ok(())
 }
 

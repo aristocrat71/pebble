@@ -7,6 +7,15 @@
   let question = $state("");
   let note = $state("");
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  let choices: string[] = $state([]);
+  let choiceTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // The core forgets the list after the same 30 s.
+  function showChoices(titles: string[]) {
+    choices = titles;
+    clearTimeout(choiceTimer);
+    if (titles.length) choiceTimer = setTimeout(() => (choices = []), 30000);
+  }
 
   function showNote(text: string) {
     note = text;
@@ -20,6 +29,7 @@
       listen<string>("state", (e) => (current = e.payload)),
       listen<string>("question", (e) => (question = e.payload)),
       listen<string>("note", (e) => showNote(e.payload)),
+      listen<string[]>("choices", (e) => showChoices(e.payload)),
     ];
     return () => stops.forEach((s) => s.then((f) => f()));
   });
@@ -29,6 +39,13 @@
   <div class="avatar {current}" title={current}>P</div>
   {#if current === "asking"}
     <div class="question">{question} \ yes, Esc no</div>
+  {:else if choices.length}
+    <div class="question">
+      Which tab? Say a number or a name.
+      {#each choices as title, i (i)}
+        <div class="choice">{i + 1}. {title}</div>
+      {/each}
+    </div>
   {:else if note}
     <div class="question">{note}</div>
   {/if}
@@ -51,6 +68,11 @@
     border: 2px solid #000;
     background: #fff;
     font: 12px monospace;
+  }
+  .choice {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .avatar {
     flex: none;
