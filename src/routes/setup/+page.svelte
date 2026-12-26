@@ -11,9 +11,16 @@
   let rows: Row[] = $state([]);
   const left = $derived(rows.filter((r) => !r.granted).length);
 
+  // Closes only once the last missing one is allowed, so the tray can still open it.
+  let missing = false;
   async function refresh() {
     rows = await invoke<Row[]>("permissions");
-    if (rows.length && rows.every((r) => r.granted)) invoke("close_setup");
+    const done = rows.length > 0 && rows.every((r) => r.granted);
+    if (!done) missing = true;
+    if (done && missing) {
+      missing = false;
+      invoke("close_setup");
+    }
   }
 
   onMount(() => {
@@ -24,7 +31,7 @@
 </script>
 
 <main>
-  <h1>{left} of {rows.length} permissions left</h1>
+  <h1>{left ? `${left} of ${rows.length} permissions left` : "All permissions allowed"}</h1>
   <div class="list">
     {#each rows as row (row.permission)}
       <div class="row">
