@@ -1,5 +1,5 @@
 use pebble_core::command::{Command, Direction, MediaKey};
-use pebble_core::intent::{Known, element_named, understand};
+use pebble_core::intent::{Known, element_named, pick, understand};
 use pebble_core::observe::Element;
 
 fn apps() -> Vec<String> {
@@ -67,7 +67,7 @@ fn apps_open_by_a_close_name_and_other_names_as_websites() {
         Ok(vec![url("https://www.youtube.com")])
     );
     assert_eq!(get("open youtube music"), Ok(vec![menu("YouTube Music")]));
-    assert_eq!(get("go to github.com"), Ok(vec![url("https://github.com")]));
+    assert_eq!(get("open github.com"), Ok(vec![url("https://github.com")]));
     assert_eq!(get("open downloads"), Ok(vec![menu("Downloads")]));
 }
 
@@ -297,4 +297,40 @@ fn a_misheard_label_still_matches_but_an_exact_one_wins() {
     assert_eq!(element_named("led", &page), Some(1));
     assert_eq!(element_named("subscibe", &page), Some(2));
     assert_eq!(element_named("unsubscribe", &page), None);
+}
+
+#[test]
+fn open_opens_a_new_tab_and_switch_or_go_to_look_for_an_open_one() {
+    let open = |u: &str| Ok(vec![Command::OpenUrl { url: u.into() }]);
+    let switch = |u: &str| Ok(vec![Command::SwitchUrl { url: u.into() }]);
+    assert_eq!(get("open youtube"), open("https://www.youtube.com"));
+    assert_eq!(get("switch to youtube"), switch("https://www.youtube.com"));
+    assert_eq!(get("go to youtube.com"), switch("https://youtube.com"));
+    assert_eq!(
+        get("switch to kitty"),
+        Ok(vec![Command::OpenApp {
+            name: "kitty".into()
+        }])
+    );
+}
+
+#[test]
+fn a_shown_list_is_picked_from_by_number_or_by_title_words() {
+    let titles: Vec<String> = [
+        "YouTube Music",
+        "Radiohead - Let Down - YouTube",
+        "(3) YouTube",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(pick("2", &titles), Some(1));
+    assert_eq!(pick("two", &titles), Some(1));
+    assert_eq!(pick("the second one", &titles), Some(1));
+    assert_eq!(pick("number 3", &titles), Some(2));
+    assert_eq!(pick("one", &titles), Some(0));
+    assert_eq!(pick("last", &titles), Some(2));
+    assert_eq!(pick("music", &titles), Some(0));
+    assert_eq!(pick("let down", &titles), Some(1));
+    assert_eq!(pick("4", &titles), None);
+    assert_eq!(pick("close tab", &titles), None);
 }

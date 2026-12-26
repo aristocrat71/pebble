@@ -43,7 +43,12 @@ pub fn understand(request: &str, known: &Known) -> Result<Vec<Command>, String> 
             continue;
         }
         // After "open firefox", the menus are Firefox's, which can only be read once it is open.
-        let opened = |c: &Command| matches!(c, Command::OpenApp { .. } | Command::OpenUrl { .. });
+        let opened = |c: &Command| {
+            matches!(
+                c,
+                Command::OpenApp { .. } | Command::OpenUrl { .. } | Command::SwitchUrl { .. }
+            )
+        };
         if out.iter().any(opened) {
             out.push(Command::Menu {
                 item: part.to_string(),
@@ -134,37 +139,80 @@ fn click(said: &str, known: &Known) -> Option<Vec<Command>> {
 /// and then the fewest other words. A text box wins a tie with a button, as
 /// "click search" means the search field; then the first in reading order.
 pub fn element_named(label: &str, elements: &[Element]) -> Option<usize> {
+    elements
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| fit(label, &e.label).map(|f| (f, !is_text_box(e), i)))
+        .min()
+        .map(|(.., i)| i)
+}
+
+/// How well `label` names `title`, lower is better: not exact, then wrong letters,
+/// then words the title has that were not said. None if a said word is missing.
+fn fit(label: &str, title: &str) -> Option<(bool, usize, usize)> {
     let bare = |t: &str| t.trim_end_matches(['…', '.']).trim().to_lowercase();
     let lower = label.to_lowercase();
     let said = content(lower.split_whitespace());
     if said.is_empty() {
         return None;
     }
-    elements
+    let lower = title.to_lowercase();
+    let has = content(lower.split(|c: char| !c.is_alphanumeric()));
+    let extra = has.len().saturating_sub(said.len());
+    if bare(title) == bare(label) {
+        return Some((false, 0, extra));
+    }
+    let wrong: Option<usize> = said
         .iter()
-        .enumerate()
-        .filter_map(|(i, e)| {
-            let exact = bare(&e.label) == bare(label);
-            let lower = e.label.to_lowercase();
-            let has = content(lower.split(|c: char| !c.is_alphanumeric()));
-            let wrong: Option<usize> = said
-                .iter()
-                .map(|w| {
-                    has.iter()
-                        .map(|h| distance(w, h))
-                        .min()
-                        .filter(|d| *d <= typos(w))
-                })
-                .sum();
-            let extra = has.len().saturating_sub(said.len());
-            let rank = |wrong| (!exact, wrong, extra, !is_text_box(e), i);
-            match (exact, wrong) {
-                (true, _) => Some(rank(0)),
-                (false, wrong) => wrong.map(rank),
-            }
+        .map(|w| {
+            has.iter()
+                .map(|h| distance(w, h))
+                .min()
+                .filter(|d| *d <= typos(w))
         })
+        .sum();
+    wrong.map(|wrong| (true, wrong, extra))
+}
+
+const NUMBERS: [&str; 9] = [
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+];
+
+/// Which of a shown list the user picked, as an index into `titles`: a number such as
+/// "2", "two", "second" or "the last one", or else words of one title, such as "music".
+pub fn pick(said: &str, titles: &[String]) -> Option<usize> {
+    let lower = said.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let n = titles.len();
+    // "the second one": an ordinal or a digit wins over the "one" after it.
+    let number = words
+        .iter()
+        .find_map(|w| match ORDINALS.iter().position(|o| o == w) {
+            Some(i) => Some(i + 1),
+            None if *w == "last" => Some(n),
+            None => w.trim_end_matches(char::is_alphabetic).parse().ok(),
+        })
+        .or_else(|| {
+            words
+                .iter()
+                .find_map(|w| NUMBERS.iter().position(|o| o == w))
+                .map(|i| i + 1)
+        });
+    if let Some(k) = number {
+        return (1..=n).contains(&k).then(|| k - 1);
+    }
+    let name: Vec<&str> = words
+        .into_iter()
+        .filter(|w| !matches!(*w, "tab" | "number" | "option" | "pick" | "choose"))
+        .collect();
+    let name = name.join(" ");
+    (0..n)
+        .filter_map(|i| fit(&name, &titles[i]).map(|f| (f, i)))
         .min()
-        .map(|(.., i)| i)
+        .map(|(_, i)| i)
 }
 
 /// Wrong letters a said word may have and still match: none for short words such as
@@ -289,6 +337,7 @@ fn scroll(first: &str, rest: &[&str]) -> Option<Vec<Command>> {
 }
 
 /// An installed app first, then a menu item, then a website: "open youtube" is youtube.com.
+/// "open" always opens a new tab; "switch to" and "go to" look for an open one first.
 fn open(text: &str, lower: &str, known: &Known) -> Option<Vec<Command>> {
     let verb = OPEN.iter().find(|v| lower.starts_with(&format!("{v} ")))?;
     let target = text.get(verb.len()..)?.trim();
@@ -316,7 +365,10 @@ fn open(text: &str, lower: &str, known: &Known) -> Option<Vec<Command>> {
         }
         _ => return None,
     };
-    Some(vec![Command::OpenUrl { url }])
+    match *verb {
+        "switch to" | "go to" => Some(vec![Command::SwitchUrl { url }]),
+        _ => Some(vec![Command::OpenUrl { url }]),
+    }
 }
 
 /// The menu item that `item` names: its exact title, or the closest by `menu`.
