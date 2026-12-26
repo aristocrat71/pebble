@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pebble commands</title>
+<style>
+  :root {
+    --ink: #1d1d1f;
+    --muted: #5f6368;
+    --line: #e6e6ea;
+    --soft: #f5f5f7;
+    --accent: #0a64d6;
+    --nav-h: 56px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: calc(var(--nav-h) + 16px); }
+  body {
+    margin: 0;
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    color: var(--ink);
+    background: var(--soft);
+  }
+
+  /* Navigation bar, stuck to the top */
+  nav {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    height: var(--nav-h);
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 0 24px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: saturate(180%) blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  nav .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    color: var(--ink);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  nav .brand span {
+    width: 26px;
+    height: 26px;
+    border: 2px solid var(--ink);
+    font: bold 15px/22px monospace;
+    text-align: center;
+  }
+  nav ul {
+    display: flex;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  nav ul::-webkit-scrollbar { display: none; }
+  nav a.link {
+    display: block;
+    padding: 6px 10px;
+    border-radius: 8px;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  nav a.link:hover { color: var(--ink); background: var(--soft); }
+  nav a.link.active { color: var(--accent); background: #e8f0fd; font-weight: 600; }
+
+  main { max-width: 860px; margin: 0 auto; padding: 32px 24px 80px; }
+  header.top { margin-bottom: 28px; }
+  h1 { font-size: 32px; margin: 0 0 6px; }
+  .lead { color: var(--muted); margin: 0; max-width: 680px; }
+
+  section {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 24px 28px;
+    margin-bottom: 20px;
+  }
+  h2 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  h3 { font-size: 16px; margin: 24px 0 8px; }
+
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: none; }
+  tr:last-child td { border-bottom: none; }
+  td:first-child { width: 42%; }
+  code {
+    font: 14px ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    padding: 1px 5px;
+    border-radius: 5px;
+  }
+  .note {
+    color: var(--muted);
+    font-size: 15px;
+    border-left: 3px solid var(--line);
+    padding-left: 12px;
+    margin: 12px 0;
+  }
+  ul, ol { padding-left: 22px; }
+  li { margin: 4px 0; }
+
+  /* The most used commands, at the top */
+  .quick {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .quick div {
+    background: var(--soft);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .quick b { display: block; font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="brand" href="#start"><span>P</span>Pebble</a>
+  <ul>
+    <li><a class="link" href="#start">Start</a></li>
+    <li><a class="link" href="#open">Apps and sites</a></li>
+    <li><a class="link" href="#tabs">Tabs</a></li>
+    <li><a class="link" href="#click">Click and type</a></li>
+    <li><a class="link" href="#move">Scroll and navigate</a></li>
+    <li><a class="link" href="#media">Media</a></li>
+    <li><a class="link" href="#menus">Menus</a></li>
+    <li><a class="link" href="#chains">Chains</a></li>
+    <li><a class="link" href="#safety">Safety</a></li>
+  </ul>
+</nav>
+
+<main>
+
+<header class="top">
+  <h1>Pebble commands</h1>
+  <p class="lead">Say or type a command. Pebble acts at once. Case does not matter.</p>
+</header>
+
+<section id="start">
+  <h2>Start</h2>
+  <ul>
+    <li><code>\</code> starts listening. Each pause of half a second ends a request.</li>
+    <li><code>\</code> again, or Esc twice, stops listening.</li>
+    <li>Filler words are skipped: <code>hey pebble, can you open notes?</code> is <code>open notes</code>.</li>
+    <li>Speech that matches nothing shows only in the debug trail.</li>
+  </ul>
+  <div class="quick">
+    <div><b>Open an app</b><code>open kitty</code></div>
+    <div><b>Go to a tab</b><code>go to github</code></div>
+    <div><b>Click</b><code>click sign in</code></div>
+    <div><b>Type</b><code>type hello</code></div>
+    <div><b>Scroll</b><code>scroll 5</code></div>
+    <div><b>Media</b><code>pause</code> <code>next</code></div>
+    <div><b>Menu item</b><code>new tab</code></div>
+    <div><b>Define</b><code>define bitter</code></div>
+  </div>
+</section>
+
+<section id="open">
+  <h2>Apps and sites</h2>
+  <p class="sub"><code>open</code>, <code>launch</code>, <code>start</code>, <code>switch to</code> or <code>go to</code>, then a name.</p>
+  <table>
+    <tr><th>Say</th><th>Pebble does</th></tr>
+    <tr><td><code>open kitty</code>, <code>switch to oden</code></td><td>Opens the app. Close names and misheard names work.</td></tr>
+    <tr><td><code>open settings</code></td><td>Part of a name works: System Settings.</td></tr>
+    <tr><td><code>open youtube</code>, <code>open github.com</code></td><td>Opens the site in a new tab.</td></tr>
+    <tr><td><code>open youtube music</code></td><td>Several words: a Google search.</td></tr>
+    <tr><td><code>switch to github</code></td><td>Goes to an open tab first. See <a href="#tabs">Tabs</a>.</td></tr>
+    <tr><td><code>open downloads</code></td><td>The front app's menu item with that name.</td></tr>
+    <tr><td><code>define bitter</code></td><td>Searches Google for "define bitter".</td></tr>
+  </table>
+  <p class="note">Order: an app, then a menu item (open only), then a site. Say "dot" for ".". Aliases in <code>settings.json</code> rename a name: yours is <code>"music": "youtube music"</code>.</p>
+</section>
+
+<section id="tabs">
+  <h2>Tabs</h2>
+  <table>
+    <tr><th>Say</th><th>Pebble does</th></tr>
+    <tr><td><code>tab 3</code>, <code>third tab</code>, <code>last tab</code></td><td>Goes to that tab, 1 to 9.</td></tr>
+    <tr><td><code>next tab</code>, <code>previous tab</code></td><td>Goes to the next or previous tab.</td></tr>
+    <tr><td><code>switch to github</code>, <code>go to youtube</code></td><td>Goes to the open tab whose title and address have those words. No match: opens it new.</td></tr>
+    <tr><td><code>two</code>, <code>last</code>, <code>let down</code></td><td>Picks from the tab list, by number or words.</td></tr>
+  </table>
+  <p class="note">Several matches show as a list next to the P for 30 seconds. Addresses come from Firefox only, up to 15 seconds late.</p>
+</section>
+
+<section id="click">
+  <h2>Click and type</h2>
+  <table>
+    <tr><th>Say</th><th>Pebble does</th></tr>
+    <tr><td><code>click search</code>, <code>click sign in</code></td><td>Clicks the button, link or box with that label in the front window. One wrong letter per word is fine.</td></tr>
+    <tr><td><code>click search and type lofi</code></td><td>Clicks, then types.</td></tr>
+    <tr><td><code>type hello world</code>, <code>write out hi</code></td><td>Types into the focused box, or the first box. Never into a password field.</td></tr>
+    <tr><td><code>press enter</code>, <code>hit command t</code></td><td>Presses the keys.</td></tr>
+  </table>
+  <p class="note">Modifiers: command, shift, option, control, fn. Keys: letters, digits, enter, tab, space, esc, delete, arrows, home, end, page up and down, f1 to f20.</p>
+</section>
+
+<section id="move">
+  <h2>Scroll and navigate</h2>
+  <table>
+    <tr><th>Say</th><th>Pebble does</th></tr>
+    <tr><td><code>scroll down</code>, <code>scroll up</code></td><td>Level 3.</td></tr>
+    <tr><td><code>scroll 1</code> … <code>scroll 10</code>, <code>scroll up five</code></td><td>Level 1 is light, 10 is the most. No direction means down.</td></tr>
+    <tr><td><code>scroll left</code>, <code>scroll right 2</code></td><td>Sideways.</td></tr>
+    <tr><td><code>go back</code>, <code>previous page</code></td><td>Back.</td></tr>
+    <tr><td><code>go forward</code>, <code>next page</code></td><td>Forward.</td></tr>
+  </table>
+  <p class="note">A scroll goes to what is under the mouse pointer.</p>
+</section>
+
+<section id="media">
+  <h2>Media</h2>
+  <p class="sub">Works in any app, even when it is not in front.</p>
+  <table>
+    <tr><th>Say</th><th>Pebble does</th></tr>
+    <tr><td><code>pause</code>, <code>play</code>, <code>stop</code></td><td>Play or pause.</td></tr>
+    <tr><td><code>next</code>, <code>skip</code>, <code>previous</code></td><td>Next or previous track.</td></tr>
+    <tr><td><code>mute</code>, <code>unmute</code></td><td>Mute or unmute.</td></tr>
+    <tr><td><code>louder</code>, <code>quieter</code>, <code>volume up</code></td><td>Volume up or down.</td></tr>
+  </table>
+  <p class="note">Words like the, music, song or video can follow: <code>pause the music</code>.</p>
+</section>
+
+<section id="menus">
+  <h2>Menus</h2>
+  <p class="sub">Say any menu item of the front app.</p>
+  <table>
+    <tr><th>Say</th><th>Pebble chooses</th></tr>
+    <tr><td><code>new tab</code>, <code>close tab</code></td><td>New Tab, Close Tab</td></tr>
+    <tr><td><code>bookmark this page</code></td><td>Bookmark Current Tab…</td></tr>
+    <tr><td><code>full screen</code>, <code>find</code></td><td>Enter Full Screen, Find in Page…</td></tr>
+    <tr><td><code>copy</code>, <code>paste</code>, <code>undo</code></td><td>The Edit menu items</td></tr>
+    <tr><td><code>new note</code>, <code>new folder</code></td><td>In Notes, in Finder</td></tr>
+  </table>
+  <p class="note">The item must have every word you said, and at most two more. The History menu is skipped.</p>
+</section>
+
+<section id="chains">
+  <h2>Chains</h2>
+  <p class="sub">Join commands with <code>then</code>, <code>and then</code> or <code>and</code>. They run in order.</p>
+  <table>
+    <tr><th>Say</th><th>Pebble does</th></tr>
+    <tr><td><code>open firefox then new tab</code></td><td>Opens Firefox, then a new tab.</td></tr>
+    <tr><td><code>switch to youtube then close tab</code></td><td>Closes the YouTube tab.</td></tr>
+    <tr><td><code>type salt and pepper</code></td><td>Types "salt and pepper": "and" splits only two real commands.</td></tr>
+  </table>
+</section>
+
+<section id="safety">
+  <h2>Safety</h2>
+  <ul>
+    <li>Esc twice stops everything, listening included.</li>
+    <li>Pebble asks first before Delete, Send, Move to Trash, Enter in a terminal or chat, and payment pages.</li>
+    <li>Pebble never empties the Trash, types into a password field or changes Privacy settings.</li>
+    <li>Permissions: Accessibility, Input Monitoring and Microphone. No Screen Recording.</li>
+  </ul>
+</section>
+
+</main>
+
+<script>
+  // Lights up the link of the section being read.
+  const links = [...document.querySelectorAll("nav a.link")];
+  const byId = Object.fromEntries(links.map((a) => [a.hash.slice(1), a]));
+  const seen = new Map();
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((e) => seen.set(e.target.id, e.isIntersecting ? e.intersectionRatio : 0));
+    const best = [...seen].sort((a, b) => b[1] - a[1])[0];
+    if (!best || best[1] === 0) return;
+    links.forEach((a) => a.classList.remove("active"));
+    byId[best[0]]?.classList.add("active");
+    byId[best[0]]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, { rootMargin: "-56px 0px -40% 0px", threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] });
+  document.querySelectorAll("main section").forEach((s) => observer.observe(s));
+</script>
+
+</body>
+</html>
