@@ -6,7 +6,7 @@ use std::time::Instant;
 use pebble_core::trace::InputKind;
 use pebble_speech::resample::resample;
 use pebble_speech::vad::Segmenter;
-use pebble_speech::{Engine, Listener, SPEECH_RATE};
+use pebble_speech::{Engine, Listener, SPEECH_RATE, is_filler};
 use tauri::{AppHandle, Manager};
 
 use crate::agent::{self, Input};
@@ -141,7 +141,8 @@ fn run(app: &AppHandle, request: &[f32], rate: u32) {
     };
     let audio_ms = (samples.len() as u64 * 1000) / u64::from(SPEECH_RATE);
     match heard {
-        Ok(text) if !text.is_empty() => {
+        Ok(text) if is_filler(&text) => shell.info(&format!("ignored filler {text:?}")),
+        Ok(text) => {
             let input = Input {
                 kind: InputKind::Voice,
                 text,
@@ -150,7 +151,6 @@ fn run(app: &AppHandle, request: &[f32], rate: u32) {
             // One request at a time, in the order they were said.
             tauri::async_runtime::block_on(agent::run(app.clone(), input));
         }
-        Ok(_) => {}
         Err(e) => shell.error(&e.to_string()),
     }
 }
