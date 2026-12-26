@@ -83,8 +83,8 @@ pub fn start(app: &AppHandle) {
             Ok(_) if voice.session.load(Ordering::SeqCst) != session => {}
             Ok(mic) => {
                 let rate = mic.rate();
+                shell.info(&format!("listening on {}", mic.name()));
                 *voice.mic.lock().unwrap() = Some(mic);
-                shell.info("listening");
                 hear(&app, rx, rate, session);
             }
             Err(e) => {
