@@ -11,7 +11,7 @@ fn main() {
     let start = std::time::Instant::now();
     let tabs = MacElements.tabs(pid);
     for (n, title) in tabs.iter().enumerate() {
-        println!("{}  {title}", n + 1);
+        println!("{}  {}", n + 1, title.shown());
     }
     println!("{} tabs in {} ms", tabs.len(), start.elapsed().as_millis());
 }

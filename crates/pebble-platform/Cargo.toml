@@ -7,6 +7,9 @@ publish = false
 [dependencies]
 pebble-core = { path = "../pebble-core" }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Firefox's session file is LZ4. The newest release that was more than 7 days old.
+lz4_flex = { version = "=0.14.2", default-features = false, features = ["std"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"

@@ -3,7 +3,10 @@
 use objc2_application_services::{AXError, AXUIElement};
 use objc2_core_foundation::{CFBoolean, CFRetained, CFString};
 
+use objc2_app_kit::NSRunningApplication;
+
 use super::ax::{children, elements, label, text};
+use crate::Tab;
 
 /// A tab strip holds far fewer; this bounds a window with a very deep tree.
 const MAX_VISITED: usize = 3000;
@@ -37,8 +40,29 @@ fn each_tab(pid: i32) -> Vec<(CFRetained<AXUIElement>, CFRetained<AXUIElement>, 
     out
 }
 
-pub fn titles(pid: i32) -> Vec<String> {
-    each_tab(pid).into_iter().map(|(_, _, t)| t).collect()
+/// The tab strips give the live titles. Firefox's session file adds each address,
+/// matched by title; a tab opened in the last 15 s has none yet.
+pub fn tabs(pid: i32) -> Vec<Tab> {
+    let titles = each_tab(pid).into_iter().map(|(_, _, t)| t);
+    let mut session = match is_firefox(pid) {
+        true => super::firefox::session_tabs(),
+        false => Vec::new(),
+    };
+    titles
+        .map(|title| {
+            let url = match session.iter().position(|(t, _)| *t == title) {
+                Some(i) => session.remove(i).1,
+                None => String::new(),
+            };
+            Tab { title, url }
+        })
+        .collect()
+}
+
+fn is_firefox(pid: i32) -> bool {
+    NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+        .and_then(|a| a.bundleIdentifier())
+        .is_some_and(|b| b.to_string().starts_with("org.mozilla."))
 }
 
 /// Selects the first tab with this title and brings its window to the front.

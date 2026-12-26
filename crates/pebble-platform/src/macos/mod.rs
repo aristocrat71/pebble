@@ -1,5 +1,6 @@
 mod ax;
 mod elements;
+mod firefox;
 mod front;
 mod input;
 mod keycodes;

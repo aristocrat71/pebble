@@ -82,7 +82,7 @@ pub trait Inspect {
 }
 
 pub use pebble_core::command::MediaKey;
-pub use pebble_core::observe::Element;
+pub use pebble_core::observe::{Element, Tab};
 
 pub trait Elements {
     /// The front window's buttons, links and fields, in screen order.
@@ -95,8 +95,8 @@ pub trait Elements {
     fn menu_items(&self, pid: i32) -> Vec<String>;
     /// Chooses the enabled menu item with this title.
     fn press_menu(&self, pid: i32, title: &str) -> Result<(), String>;
-    /// The titles of a browser's tabs in every window, in window and then strip order.
-    fn tabs(&self, pid: i32) -> Vec<String>;
+    /// A browser's tabs in every window, in window and then strip order.
+    fn tabs(&self, pid: i32) -> Vec<Tab>;
     /// Selects the first tab with this title and brings its window to the front.
     fn select_tab(&self, pid: i32, title: &str) -> Result<(), String>;
 }

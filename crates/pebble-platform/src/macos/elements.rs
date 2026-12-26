@@ -162,8 +162,8 @@ impl Elements for MacElements {
         super::menus::press(pid, title)
     }
 
-    fn tabs(&self, pid: i32) -> Vec<String> {
-        super::tabs::titles(pid)
+    fn tabs(&self, pid: i32) -> Vec<crate::Tab> {
+        super::tabs::tabs(pid)
     }
 
     fn select_tab(&self, pid: i32, title: &str) -> Result<(), String> {
