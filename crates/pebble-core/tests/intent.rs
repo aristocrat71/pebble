@@ -116,11 +116,18 @@ fn typing_keys_and_scrolling() {
     assert_eq!(get("write out Nyx is live"), Ok(vec![typed("Nyx is live")]));
     assert_eq!(get("press enter"), Ok(vec![keys("enter")]));
     assert_eq!(get("hit command t"), Ok(vec![keys("cmd+t")]));
-    let down = Command::Scroll {
-        direction: Direction::Down,
-        amount: 10,
-    };
-    assert_eq!(get("scroll down"), Ok(vec![down]));
+    let scroll = |direction, amount| Ok(vec![Command::Scroll { direction, amount }]);
+    assert_eq!(get("scroll down"), scroll(Direction::Down, 12));
+    assert_eq!(get("scroll down 1"), scroll(Direction::Down, 4));
+    assert_eq!(get("scroll up 10"), scroll(Direction::Up, 40));
+    assert_eq!(get("scroll up five"), scroll(Direction::Up, 20));
+    assert_eq!(get("scroll down ten"), scroll(Direction::Down, 40));
+    assert_eq!(get("scroll down 30"), scroll(Direction::Down, 40));
+    assert_eq!(get("scroll left 2"), scroll(Direction::Left, 8));
+    assert_eq!(get("Scroll five."), scroll(Direction::Down, 20));
+    assert_eq!(get("scroll 7"), scroll(Direction::Down, 28));
+    assert_eq!(get("scroll"), scroll(Direction::Down, 12));
+    assert_eq!(get("scroll sideways"), Err("scroll sideways".into()));
 }
 
 #[test]
