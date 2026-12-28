@@ -10,5 +10,5 @@ pub mod vad;
 
 pub use engine::{Engine, SpeechError};
 pub use filler::is_filler;
-pub use mic::Listener;
+pub use mic::{Listener, input_names};
 pub use take::{SPEECH_RATE, Take};
