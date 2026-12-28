@@ -17,6 +17,8 @@ vite.config.ts.timestamp-*
 /learning-progress.md
 /avatar-spec.md
 /avatar-reference.html
+/updated_avatar_spec.md
+/updated_avatar_reference.html
 
 # Rust build output
 /target/
