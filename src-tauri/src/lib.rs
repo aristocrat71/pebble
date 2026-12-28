@@ -20,7 +20,7 @@ use std::sync::atomic::Ordering;
 
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
-use tauri::{App, AppHandle, Manager};
+use tauri::{App, AppHandle, Emitter, Manager};
 
 #[tauri::command]
 fn current_state(shell: tauri::State<Shell>) -> State {
@@ -33,6 +33,8 @@ fn avatar_gradient(shell: tauri::State<Shell>) -> settings::Gradient {
 }
 
 fn on_key(app: &AppHandle, key: HotKey) {
+    // Any key Pebble handles wakes the avatar if it is asleep.
+    let _ = app.emit_to("avatar", "activity", ());
     let shell = app.state::<Shell>();
     match key {
         // The avatar changes first, before any other work for the key starts.
@@ -143,6 +145,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     }
     app.manage(voice::Voice::new(&shell.settings.speech_model));
     app.manage(shell);
+    app.manage(windows::AvatarBox::default());
     let handle = app.handle().clone();
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -151,7 +154,8 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     }));
     make_tray(app)?;
     windows::make_panels(app)?;
-    windows::follow_cursor(app.handle().clone());
+    windows::place_avatar(app)?;
+    windows::watch_pointer_and_sound(app.handle().clone());
     start_keys(app.handle());
     setup::show_if_needed(app.handle());
     Ok(())
@@ -165,6 +169,7 @@ pub fn run() {
         .plugin(tauri_nspanel::init())
         .invoke_handler(tauri::generate_handler![
             current_state,
+            windows::avatar_box,
             avatar_gradient,
             bar::submit_text,
             setup::permissions,
