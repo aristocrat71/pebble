@@ -14,11 +14,17 @@ pub struct Listener {
 }
 
 impl Listener {
-    /// Opens the default input device and sends its sound, mixed to one channel, to `out`.
-    /// The sender must not block: it runs on the system's audio thread.
-    pub fn start(out: Sender<Vec<f32>>) -> Result<Listener, String> {
-        let device = cpal::default_host()
-            .default_input_device()
+    /// Opens the input named `wanted`, or the default input if it is `None` or not connected,
+    /// and sends its sound, mixed to one channel, to `out`. The sender runs on the audio thread.
+    pub fn start(out: Sender<Vec<f32>>, wanted: Option<&str>) -> Result<Listener, String> {
+        let host = cpal::default_host();
+        let named = wanted.and_then(|wanted| {
+            host.input_devices()
+                .ok()?
+                .find(|d| d.description().is_ok_and(|x| x.name() == wanted))
+        });
+        let device = named
+            .or_else(|| host.default_input_device())
             .ok_or("no microphone found")?;
         let name = device
             .description()
@@ -52,6 +58,15 @@ impl Listener {
     pub fn name(&self) -> &str {
         &self.name
     }
+}
+
+/// The names of the inputs macOS offers now, such as "MacBook Air Microphone".
+pub fn input_names() -> Vec<String> {
+    let Ok(all) = cpal::default_host().input_devices() else {
+        return Vec::new();
+    };
+    all.filter_map(|d| d.description().ok().map(|x| x.name().to_string()))
+        .collect()
 }
 
 fn listen<T>(

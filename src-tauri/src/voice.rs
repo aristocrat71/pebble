@@ -22,15 +22,18 @@ pub struct Voice {
     /// Counts each start and stop. A request heard in an earlier session never runs.
     session: AtomicU64,
     mic: Mutex<Option<Listener>>,
+    /// The input picked in the tray, or `None` for the one chosen in System Settings.
+    mic_name: Mutex<Option<String>>,
     engine: Mutex<Engine>,
 }
 
 impl Voice {
-    pub fn new(model: &Path) -> Self {
+    pub fn new(model: &Path, mic: Option<String>) -> Self {
         Self {
             listening: AtomicBool::new(false),
             session: AtomicU64::new(0),
             mic: Mutex::new(None),
+            mic_name: Mutex::new(mic),
             engine: Mutex::new(Engine::new(model)),
         }
     }
@@ -71,6 +74,19 @@ fn warm(app: &AppHandle) {
     });
 }
 
+pub fn chosen_mic(app: &AppHandle) -> Option<String> {
+    app.state::<Voice>().mic_name.lock().unwrap().clone()
+}
+
+/// Uses another microphone from now on, and moves to it at once if listening.
+pub fn use_mic(app: &AppHandle, name: Option<String>) {
+    *app.state::<Voice>().mic_name.lock().unwrap() = name;
+    if is_listening(app) {
+        stop(app);
+        start(app);
+    }
+}
+
 pub fn is_listening(app: &AppHandle) -> bool {
     app.state::<Voice>().listening.load(Ordering::SeqCst)
 }
@@ -88,7 +104,8 @@ pub fn start(app: &AppHandle) {
         let (tx, rx) = mpsc::channel();
         let voice = app.state::<Voice>();
         let shell = app.state::<Shell>();
-        match Listener::start(tx) {
+        let wanted = voice.mic_name.lock().unwrap().clone();
+        match Listener::start(tx, wanted.as_deref()) {
             // A stop that came while the microphone opened wins: dropping it closes it.
             Ok(_) if voice.session.load(Ordering::SeqCst) != session => {}
             Ok(mic) => {
