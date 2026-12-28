@@ -2,6 +2,7 @@ mod agent;
 mod bar;
 mod control;
 mod live;
+mod mics;
 mod settings;
 mod setup;
 mod shell;
@@ -19,7 +20,7 @@ use shell::Shell;
 use std::sync::atomic::Ordering;
 
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{TrayIconBuilder, TrayIconEvent};
 use tauri::{App, AppHandle, Emitter, Manager};
 
 #[tauri::command]
@@ -115,16 +116,23 @@ fn make_tray(app: &App) -> tauri::Result<()> {
             (g.name().to_string(), label, *g == now)
         }),
     )?;
+    let mic = mics::make(app.handle())?;
     let quit = MenuItem::with_id(app, "quit", "Quit Pebble", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&bar, &perms, &trail, &colour, &quit])?;
+    let menu = Menu::with_items(app, &[&bar, &perms, &trail, &colour, &mic, &quit])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().expect("app icon").clone())
         .menu(&menu)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Enter { .. } = event {
+                mics::refresh(tray.app_handle());
+            }
+        })
         .on_menu_event(move |app, event| match event.id().as_ref() {
             "bar" => bar::open(app),
             "setup" => setup::show(app),
             "trail" => toggle_trail(app, &trail),
             "quit" => app.exit(0),
+            id if mics::choose(app, id) => {}
             id => {
                 if let Some(g) = Gradient::ALL.into_iter().find(|g| g.name() == id) {
                     app.state::<Shell>().set_gradient(app, g);
@@ -143,7 +151,8 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     if let Err(e) = prune(&shell.runs, &shell.limits, chrono::Utc::now()) {
         shell.error(&format!("prune failed: {e}"));
     }
-    app.manage(voice::Voice::new(&shell.settings.speech_model));
+    let mic = shell.settings.microphone.clone();
+    app.manage(voice::Voice::new(&shell.settings.speech_model, mic));
     app.manage(shell);
     app.manage(windows::AvatarBox::default());
     let handle = app.handle().clone();
