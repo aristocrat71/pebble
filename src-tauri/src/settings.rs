@@ -13,6 +13,8 @@ pub struct Settings {
     /// Your own names after open, switch to or go to: `{"music": "youtube music"}`.
     pub aliases: BTreeMap<String, String>,
     pub avatar_gradient: Gradient,
+    /// The input to listen on, by its name in System Settings. None means the default input.
+    pub microphone: Option<String>,
 }
 
 /// The three paint colours of the avatar stone.
@@ -73,6 +75,7 @@ impl Default for Settings {
             speech_model: models.join("parakeet-tdt-0.6b-v2-Q8_0.gguf"),
             aliases: BTreeMap::new(),
             avatar_gradient: Gradient::default(),
+            microphone: None,
         }
     }
 }
