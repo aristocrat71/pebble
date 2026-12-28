@@ -1,0 +1,133 @@
+/* The avatar stone: body, shading, paint, face and motion. All sizes follow --s. */
+.stone {
+  --s: 47px;
+  --ink: #1b1730;
+  position: relative;
+  width: calc(var(--s) * 1.19);
+  height: var(--s);
+  perspective: calc(var(--s) * 5);
+}
+.stone > i {
+  position: absolute;
+  left: 10%;
+  right: 6%;
+  bottom: -16%;
+  height: 24%;
+  border-radius: 50%;
+  filter: blur(2px);
+  background: radial-gradient(closest-side, rgba(14, 11, 31, 0.5), rgba(14, 11, 31, 0));
+}
+.wob {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+}
+.body {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 58% 42% 46% 54% / 54% 50% 50% 46%;
+  border: 1.5px solid rgba(14, 11, 31, 0.16);
+  background: #f2ede2;
+}
+/* 3D shading, above the paint and below the face */
+.body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.55) 0, rgba(255, 255, 255, 0) 28%),
+    radial-gradient(circle at 34% 28%, transparent 45%, rgba(14, 11, 31, 0.5) 100%);
+  box-shadow:
+    inset -3px -4px 7px rgba(14, 11, 31, 0.32),
+    inset 2px 3px 4px rgba(255, 255, 255, 0.4);
+}
+
+.paint {
+  position: absolute;
+}
+.p-idle .paint {
+  inset: -28%;
+  background:
+    radial-gradient(circle at 30% 34%, var(--c1) 0 16%, transparent 44%),
+    radial-gradient(circle at 70% 66%, var(--c3) 0 18%, transparent 48%),
+    radial-gradient(circle at 62% 26%, var(--c2) 0 10%, transparent 30%),
+    #f2ede2;
+  animation: drift 7s ease-in-out infinite;
+}
+/* Seven stops moved by exactly half their height make the loop seamless. */
+.p-flow .paint {
+  inset: -10% -10% -210% -10%;
+  background: linear-gradient(
+    180deg,
+    var(--c1),
+    var(--c2),
+    var(--c3),
+    var(--c1),
+    var(--c2),
+    var(--c3),
+    var(--c1)
+  );
+  animation: flow 4s linear infinite;
+}
+@keyframes drift {
+  0%,
+  100% {
+    transform: rotate(-16deg) scale(1.05);
+  }
+  50% {
+    transform: rotate(16deg) scale(1.16);
+  }
+}
+@keyframes flow {
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: var(--ink);
+}
+.face .ln {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+.face .eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 4.2s infinite;
+}
+.face .bar {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: talk 0.42s ease-in-out infinite alternate;
+  animation-delay: calc(var(--b) * -0.17s);
+}
+@keyframes blink {
+  0%,
+  91%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes talk {
+  from {
+    transform: scaleY(0.2);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}

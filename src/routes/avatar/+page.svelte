@@ -3,6 +3,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
   import Typed from "$lib/Typed.svelte";
+  import Stone, { type Look } from "$lib/Stone.svelte";
   import "$lib/fira.css";
 
   const GRADIENTS: Record<string, string[]> = {
@@ -10,25 +11,34 @@
     lime: ["#19E3FF", "#F2E838", "#7BE037"],
     candy: ["#FF8AD8", "#FFF27A", "#8AD1FF"],
   };
-  // Working has no look of its own, and done is idle again.
-  const LOOK: Record<string, string> = {
-    idle: "idle",
-    listening: "listening",
-    working: "listening",
-    asking: "asking",
-    done: "idle",
-  };
+  const SLEEP_AFTER_MS = 60000;
 
   let current = $state("idle");
   let gradient = $state("ocean");
+  let asleep = $state(false);
+  let media = $state(false);
+  let hover = $state(false);
   let question = $state("");
   let note = $state("");
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  let sleepTimer: ReturnType<typeof setTimeout> | undefined;
   let choices: string[] = $state([]);
   let choiceTimer: ReturnType<typeof setTimeout> | undefined;
+  let stone: HTMLElement | undefined = $state();
+  let noteBox: HTMLElement | undefined = $state();
 
   let colours = $derived(
     (GRADIENTS[gradient] ?? GRADIENTS.ocean).map((c, i) => `--c${i + 1}: ${c}`).join("; "),
+  );
+  // Working has no look of its own, and done is idle again.
+  let look: Look = $derived(
+    current === "listening" || current === "working"
+      ? "listening"
+      : current === "asking"
+        ? "asking"
+        : asleep
+          ? "asleep"
+          : "idle",
   );
   let lines = $derived(
     current === "asking"
@@ -39,6 +49,12 @@
           ? [note]
           : [],
   );
+
+  function wake() {
+    asleep = false;
+    clearTimeout(sleepTimer);
+    sleepTimer = setTimeout(() => (asleep = true), SLEEP_AFTER_MS);
+  }
 
   // The core forgets the list after the same 30 s.
   function showChoices(titles: string[]) {
@@ -53,27 +69,58 @@
     noteTimer = setTimeout(() => (note = ""), 5000);
   }
 
+  // The window ignores the pointer, so Pebble compares the pointer with this box itself.
+  function sendBox() {
+    const boxes = [stone, noteBox].flatMap((el) => (el ? [el.getBoundingClientRect()] : []));
+    if (!boxes.length) return;
+    const left = Math.min(...boxes.map((b) => b.left));
+    const top = Math.min(...boxes.map((b) => b.top));
+    const right = Math.max(...boxes.map((b) => b.right));
+    const bottom = Math.max(...boxes.map((b) => b.bottom));
+    invoke("avatar_box", { rect: { x: left, y: top, width: right - left, height: bottom - top } });
+  }
+
+  $effect(() => {
+    const watched = [stone, noteBox].filter((el): el is HTMLElement => !!el);
+    const observer = new ResizeObserver(sendBox);
+    watched.forEach((el) => observer.observe(el));
+    sendBox();
+    return () => observer.disconnect();
+  });
+
   onMount(() => {
+    wake();
     invoke<string>("current_state").then((s) => (current = s));
     invoke<string>("avatar_gradient").then((g) => (gradient = g));
+    const on = <T,>(name: string, handle: (value: T) => void) =>
+      listen<T>(name, (e) => {
+        wake();
+        handle(e.payload);
+      });
     const stops = [
-      listen<string>("state", (e) => (current = e.payload)),
-      listen<string>("gradient", (e) => (gradient = e.payload)),
-      listen<string>("question", (e) => (question = e.payload)),
-      listen<string>("note", (e) => showNote(e.payload)),
-      listen<string[]>("choices", (e) => showChoices(e.payload)),
+      on<string>("state", (s) => (current = s)),
+      on<string>("gradient", (g) => (gradient = g)),
+      on<string>("question", (q) => (question = q)),
+      on<string>("note", showNote),
+      on<string[]>("choices", showChoices),
+      on("activity", () => {}),
+      // Sound and hover are not activity: music alone must not keep the stone awake.
+      listen<boolean>("media", (e) => (media = e.payload)),
+      listen<boolean>("hover", (e) => (hover = e.payload)),
     ];
-    return () => stops.forEach((s) => s.then((f) => f()));
+    return () => {
+      clearTimeout(sleepTimer);
+      stops.forEach((s) => s.then((f) => f()));
+    };
   });
 </script>
 
-<div class="row" style={colours}>
-  <div class="stone {LOOK[current] ?? 'idle'}" title={current}>
-    <i class="ground"></i>
-    <div class="body"><div class="paint"></div></div>
+<div class="spot" class:faded={hover} style={colours}>
+  <div class="stone-room" bind:this={stone}>
+    <Stone {look} {media} />
   </div>
   {#if lines.length}
-    <div class="note" class:multi={lines.length > 1}>
+    <div class="note" class:multi={lines.length > 1} bind:this={noteBox}>
       <Typed {lines} />
     </div>
   {/if}
@@ -85,134 +132,21 @@
     background: transparent;
     overflow: hidden;
   }
-  .row {
+  /* 24 px above the stone matches ROOM_ABOVE in windows.rs. */
+  .spot {
     display: flex;
-    gap: 10px;
-    align-items: flex-start;
-    padding: 5px 0 0 4px;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 24px;
+    transition: opacity 180ms ease;
   }
-
-  .stone {
-    flex: none;
-    position: relative;
-    width: 56px;
-    height: 47px;
-    margin-bottom: 8px;
+  .spot.faded {
+    opacity: 0.1;
   }
-  .body {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    border-radius: 58% 42% 46% 54% / 54% 50% 50% 46%;
-    border: 1.5px solid rgba(14, 11, 31, 0.16);
-    background: #f2ede2;
-    transform-origin: 50% 100%;
-    animation: jelly 4.6s ease-in-out infinite;
+  .stone-room {
+    margin-bottom: 14px;
   }
-  .paint {
-    position: absolute;
-  }
-  .body::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background:
-      radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.6) 0, rgba(255, 255, 255, 0) 30%),
-      radial-gradient(circle at 34% 28%, transparent 45%, rgba(14, 11, 31, 0.55) 100%);
-    box-shadow:
-      inset -3px -4px 7px rgba(14, 11, 31, 0.36),
-      inset 2px 3px 4px rgba(255, 255, 255, 0.4);
-  }
-  .ground {
-    position: absolute;
-    left: 10%;
-    right: 6%;
-    bottom: -16%;
-    height: 24%;
-    border-radius: 50%;
-    filter: blur(2px);
-    background: radial-gradient(closest-side, rgba(14, 11, 31, 0.5), rgba(14, 11, 31, 0));
-    animation: shade 4.6s ease-in-out infinite;
-  }
-
-  .idle .paint {
-    inset: -28%;
-    background:
-      radial-gradient(circle at 30% 34%, var(--c1) 0 16%, transparent 44%),
-      radial-gradient(circle at 70% 66%, var(--c3) 0 18%, transparent 48%),
-      radial-gradient(circle at 62% 26%, var(--c2) 0 10%, transparent 30%),
-      #f2ede2;
-    animation: drift 7s ease-in-out infinite;
-  }
-  /* The bands repeat twice and move by half, so the loop has no seam. */
-  .listening .paint {
-    inset: -10% -10% -210% -10%;
-    background: linear-gradient(
-      180deg,
-      var(--c1),
-      var(--c2),
-      var(--c3),
-      var(--c1),
-      var(--c2),
-      var(--c3),
-      var(--c1)
-    );
-    animation: flow 4s linear infinite;
-  }
-  .asking .paint {
-    inset: -10% -40%;
-    background: linear-gradient(100deg, var(--c1) 0 43%, var(--c2) 45% 55%, var(--c3) 57% 100%);
-    animation: sway 1.8s ease-in-out infinite;
-  }
-
-  @keyframes jelly {
-    0%,
-    100% {
-      transform: translateY(0) scale(1, 1);
-    }
-    30% {
-      transform: translateY(-2px) scale(0.97, 1.04);
-    }
-    55% {
-      transform: translateY(0) scale(1.05, 0.95);
-    }
-    78% {
-      transform: scale(0.985, 1.02);
-    }
-  }
-  @keyframes shade {
-    50% {
-      transform: scaleX(0.9);
-      opacity: 0.7;
-    }
-  }
-  @keyframes drift {
-    0%,
-    100% {
-      transform: rotate(-16deg) scale(1.05);
-    }
-    50% {
-      transform: rotate(16deg) scale(1.16);
-    }
-  }
-  @keyframes flow {
-    to {
-      transform: translateY(-50%);
-    }
-  }
-  @keyframes sway {
-    0%,
-    100% {
-      transform: translateX(-14%);
-    }
-    50% {
-      transform: translateX(14%);
-    }
-  }
-
   .note {
-    margin-top: 6px;
     max-width: 600px;
     padding: 7px 16px;
     background: #fff;
@@ -226,12 +160,9 @@
     border-radius: 16px;
     padding: 9px 16px;
   }
-
   @media (prefers-reduced-motion: reduce) {
-    .body,
-    .paint,
-    .ground {
-      animation: none;
+    .spot {
+      transition: none;
     }
   }
 </style>
