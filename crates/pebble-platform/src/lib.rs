@@ -48,6 +48,11 @@ impl Permission {
     ];
 }
 
+/// Whether the computer is playing sound right now, from any app.
+pub trait Media {
+    fn playing(&self) -> bool;
+}
+
 pub trait Permissions {
     fn granted(&self, p: Permission) -> bool;
     /// Does what lets the user allow `p`: the system prompt, or the matching

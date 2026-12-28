@@ -1,3 +1,4 @@
+mod audio;
 mod ax;
 mod elements;
 mod firefox;
@@ -9,6 +10,7 @@ mod menus;
 mod permissions;
 mod tabs;
 
+pub use audio::MacMedia;
 pub use ax::MacInspect;
 pub use elements::MacElements;
 pub use front::MacFrontApp;

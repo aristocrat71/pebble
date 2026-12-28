@@ -21,3 +21,5 @@ objc2-app-kit = "0.3"
 objc2-application-services = { version = "0.3", features = ["libc"] }
 objc2-av-foundation = { version = "0.3", features = ["block2"] }
 block2 = "0.6"
+# Already built for the microphone library; used here for the output device's running flag.
+objc2-core-audio = { version = "0.3", default-features = false, features = ["std", "AudioHardware", "objc2"] }
